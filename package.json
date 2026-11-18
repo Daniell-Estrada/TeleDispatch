@@ -6,7 +6,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "start": "bun run src/main.ts",
-    "test": "bun test"
+    "test": "bun test",
+    "migrate": "bun run src/db/migrate-cli.ts up",
+    "migrate:down": "bun run src/db/migrate-cli.ts down"
   },
   "dependencies": {
     "grammy": "latest",
