@@ -66,13 +66,13 @@ async function noDuplicateOrder<T>(operation: Promise<T>): Promise<T> {
 
 async function zoneFee(tx: Tx, businessId: number, zoneId: number): Promise<{ covered: true; fee: number } | { covered: false }> {
   const coverage = await repo.getZoneCoverage(tx, businessId, zoneId);
-  if (!coverage) throw new NotFoundError("Zone");
+  if (!coverage) throw new NotFoundError("la zona");
   return coverage.active && coverage.fee !== null ? { covered: true, fee: Number(coverage.fee) } : { covered: false };
 }
 
 async function insertOrder(tx: Tx, staff: StaffActor, order: Omit<NewOrder, "createdBy">) {
   const created = await repo.createOrder(tx, staff.businessId, { ...order, createdBy: staff.userId });
-  if (!created) throw new NotFoundError("Customer or zone");
+  if (!created) throw new NotFoundError("el cliente o la zona");
   await repo.insertOrderEvent(tx, staff.businessId, created.id, staff.userId, null, created.state);
   return created;
 }
@@ -99,7 +99,7 @@ async function moveOrder(tx: Tx, staff: StaffActor, order: repo.OrderRow, state:
 
 async function assertActiveDriver(tx: Tx, businessId: number, driverId: number): Promise<void> {
   const driver = await repo.getDriver(tx, businessId, driverId);
-  if (!driver) throw new NotFoundError("Driver");
+  if (!driver) throw new NotFoundError("el domiciliario");
   if (!driver.active) throw new ValidationError("El domiciliario no está activo");
 }
 
@@ -148,7 +148,7 @@ export async function getBusiness(pool: Pool, actor: Actor) {
   const staff = requireStaff(actor, "configure");
   return withBusiness(pool, staff.businessId, async (tx) => {
     const business = await repo.getBusiness(tx, staff.businessId);
-    if (!business) throw new NotFoundError("Business");
+    if (!business) throw new NotFoundError("el negocio");
     return business;
   });
 }
@@ -163,7 +163,7 @@ export async function updateBusiness(pool: Pool, actor: Actor, changes: Business
   const data = businessChangesSchema.parse(changes);
   return withBusiness(pool, staff.businessId, async (tx) => {
     const business = await repo.updateBusiness(tx, staff.businessId, data);
-    if (!business) throw new NotFoundError("Business");
+    if (!business) throw new NotFoundError("el negocio");
     return business;
   });
 }
@@ -180,7 +180,7 @@ export async function renameZone(pool: Pool, actor: Actor, zoneId: number, name:
   return uniqueZoneName(
     withBusiness(pool, staff.businessId, async (tx) => {
       const zone = await repo.renameZone(tx, staff.businessId, zoneId, zoneName);
-      if (!zone) throw new NotFoundError("Zone");
+      if (!zone) throw new NotFoundError("la zona");
       return zone;
     }),
   );
@@ -190,7 +190,7 @@ export async function setZoneActive(pool: Pool, actor: Actor, zoneId: number, ac
   const staff = requireStaff(actor, "configure");
   return withBusiness(pool, staff.businessId, async (tx) => {
     const zone = await repo.setZoneActive(tx, staff.businessId, zoneId, active);
-    if (!zone) throw new NotFoundError("Zone");
+    if (!zone) throw new NotFoundError("la zona");
     return zone;
   });
 }
@@ -215,7 +215,7 @@ export async function setZoneFee(pool: Pool, actor: Actor, zoneId: number, zoneF
     const rule =
       (await repo.updateRateRule(tx, staff.businessId, zoneId, amount, note)) ??
       (await repo.createRateRule(tx, staff.businessId, zoneId, amount, note));
-    if (!rule) throw new NotFoundError("Zone");
+    if (!rule) throw new NotFoundError("la zona");
     return rule;
   });
 }
@@ -242,7 +242,7 @@ export async function addMember(pool: Pool, actor: Actor, telegramId: number, ro
   return singleBusinessDriver(
     withBusiness(pool, staff.businessId, async (tx) => {
       const membership = await repo.addMembership(tx, staff.businessId, id, role);
-      if (!membership) throw new NotFoundError("User");
+      if (!membership) throw new NotFoundError("el usuario");
       if (role === "driver") await repo.createDriver(tx, staff.businessId, membership.id);
       return membership;
     }),
@@ -258,7 +258,7 @@ export async function setDriverActive(pool: Pool, actor: Actor, driverId: number
   const staff = requireStaff(actor, "configure");
   return withBusiness(pool, staff.businessId, async (tx) => {
     const driver = await repo.setDriverActive(tx, staff.businessId, driverId, active);
-    if (!driver) throw new NotFoundError("Driver");
+    if (!driver) throw new NotFoundError("el domiciliario");
     return driver;
   });
 }
@@ -302,11 +302,11 @@ export async function assignOrder(pool: Pool, actor: Actor, orderId: number, dri
   const staff = requireStaff(actor, "assign_order");
   return withBusiness(pool, staff.businessId, async (tx) => {
     const order = await repo.getOrder(tx, staff.businessId, orderId);
-    if (!order) throw new NotFoundError("Order");
+    if (!order) throw new NotFoundError("el pedido");
     assertTransition(order.state, "assigned");
     await assertActiveDriver(tx, staff.businessId, driverId);
     const assigned = await repo.assignDriver(tx, staff.businessId, orderId, driverId);
-    if (!assigned) throw new NotFoundError("Driver");
+    if (!assigned) throw new NotFoundError("el domiciliario");
     await repo.insertOrderEvent(tx, staff.businessId, orderId, staff.userId, order.state, assigned.state);
     return assigned;
   });
@@ -316,7 +316,7 @@ export async function changeOrderState(pool: Pool, actor: Actor, orderId: number
   const staff = requireStaff(actor, "change_order_state");
   return withBusiness(pool, staff.businessId, async (tx) => {
     const order = await repo.getOrder(tx, staff.businessId, orderId);
-    if (!order) throw new NotFoundError("Order");
+    if (!order) throw new NotFoundError("el pedido");
     if (staff.role === "driver") {
       const driverId = await ownDriverId(tx, staff);
       if (driverId === null || order.driver_id !== driverId) {
@@ -338,7 +338,7 @@ export async function reportNovelty(pool: Pool, actor: Actor, orderId: number, n
   await getOrder(pool, staff, orderId);
   return withBusiness(pool, staff.businessId, async (tx) => {
     const event = await repo.insertOrderNote(tx, staff.businessId, orderId, staff.userId, novelty);
-    if (!event) throw new NotFoundError("Order");
+    if (!event) throw new NotFoundError("el pedido");
     return event;
   });
 }
@@ -347,7 +347,7 @@ export async function advanceOrder(pool: Pool, actor: Actor, orderId: number) {
   const staff = requireStaff(actor, "assign_order");
   return withBusiness(pool, staff.businessId, async (tx) => {
     const order = await repo.getOrder(tx, staff.businessId, orderId);
-    if (!order) throw new NotFoundError("Order");
+    if (!order) throw new NotFoundError("el pedido");
     const next = ADVANCE_STEPS[order.state];
     if (!next) throw new ValidationError("Este pedido no se puede avanzar");
     return moveOrder(tx, staff, order, next);
@@ -359,7 +359,7 @@ export async function cancelOrder(pool: Pool, actor: Actor, orderId: number, con
   if (!confirmed) throw new ValidationError("Debes confirmar la cancelación del pedido");
   return withBusiness(pool, staff.businessId, async (tx) => {
     const order = await repo.getOrder(tx, staff.businessId, orderId);
-    if (!order) throw new NotFoundError("Order");
+    if (!order) throw new NotFoundError("el pedido");
     return moveOrder(tx, staff, order, "cancelled");
   });
 }
@@ -368,7 +368,7 @@ export async function reassignOrder(pool: Pool, actor: Actor, orderId: number, d
   const staff = requireStaff(actor, "assign_order");
   return withBusiness(pool, staff.businessId, async (tx) => {
     const order = await repo.getOrder(tx, staff.businessId, orderId);
-    if (!order) throw new NotFoundError("Order");
+    if (!order) throw new NotFoundError("el pedido");
     await assertActiveDriver(tx, staff.businessId, driverId);
     const reassigned = await repo.reassignDriver(tx, staff.businessId, orderId, driverId);
     if (!reassigned) throw new ValidationError("Solo se puede reasignar un pedido asignado");
@@ -418,7 +418,7 @@ export async function confirmOrder(pool: Pool, actor: Actor, orderId: number) {
       return confirmed;
     }
     const order = await repo.getOrder(tx, customer.businessId, orderId);
-    if (!order || order.customer_id !== customer.customerId) throw new NotFoundError("Order");
+    if (!order || order.customer_id !== customer.customerId) throw new NotFoundError("el pedido");
     if (order.confirmed_at === null) throw new ValidationError("Este pedido está cancelado y no se puede confirmar");
     return order;
   });
@@ -428,7 +428,7 @@ export async function getConfirmationCode(pool: Pool, actor: Actor, orderId: num
   const staff = requireStaff(actor, "register_order");
   return withBusiness(pool, staff.businessId, async (tx) => {
     const code = await repo.getConfirmationCode(tx, staff.businessId, orderId);
-    if (code === null) throw new NotFoundError("Order");
+    if (code === null) throw new NotFoundError("el pedido");
     return `${staff.businessId}-${code}`;
   });
 }
@@ -443,7 +443,7 @@ export async function linkCustomer(
   const businessId = Number(match[1]);
   return withBusiness(pool, businessId, async (tx) => {
     const order = await repo.findOrderByCode(tx, businessId, match[2]!);
-    if (!order) throw new NotFoundError("Order");
+    if (!order) throw new NotFoundError("el pedido");
     const existing = await repo.findCustomerByTelegram(tx, businessId, telegramId);
     if (existing && existing.id !== order.customer_id) {
       throw new ValidationError("Esta cuenta de Telegram ya está vinculada a otro cliente de este negocio");
@@ -462,7 +462,7 @@ export async function getOrderStatus(
   const customer = requireCustomer(actor, "read_orders");
   return withBusiness(pool, customer.businessId, async (tx) => {
     const order = await repo.getOrder(tx, customer.businessId, orderId);
-    if (!order || order.customer_id !== customer.customerId) throw new NotFoundError("Order");
+    if (!order || order.customer_id !== customer.customerId) throw new NotFoundError("el pedido");
     const business = await repo.getBusiness(tx, customer.businessId);
     if (!business!.customer_status_enabled) return { available: false };
     return { available: true, orderId: order.id, state: order.state, confirmedAt: order.confirmed_at };
@@ -494,7 +494,7 @@ export async function getOrder(pool: Pool, actor: Actor, orderId: number) {
       scope !== "none" &&
       (scope.customerId === undefined || order.customer_id === scope.customerId) &&
       (scope.driverId === undefined || order.driver_id === scope.driverId);
-    if (!visible) throw new NotFoundError("Order");
+    if (!visible) throw new NotFoundError("el pedido");
     return actor.kind === "customer" ? { ...order, notes: null } : order;
   });
 }

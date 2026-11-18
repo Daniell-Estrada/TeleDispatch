@@ -29,7 +29,7 @@ function orderKeyboard(order: DispatchOrder): InlineKeyboard {
 export function registerDispatchFlow(
   bot: Bot,
   pool: Pool,
-  notify: service.DriverNotifier = async (telegramId, message) => {
+  send: service.DriverNotifier = async (telegramId, message) => {
     await bot.api.sendMessage(telegramId, message);
   },
 ): void {
@@ -106,15 +106,26 @@ export function registerDispatchFlow(
   bot.callbackQuery(/^dispatch:ok:(\d+):(\d+)$/, async (ctx) => {
     await ctx.answerCallbackQuery();
     await guarded(ctx, async () => {
+      let notified = true;
       const order = await service.dispatchOrder(
         pool,
         actorOf(ctx),
         Number(ctx.match[1]),
         Number(ctx.match[2]),
         true,
-        notify,
+        async (telegramId, message) => {
+          try {
+            await send(telegramId, message);
+          } catch {
+            notified = false;
+          }
+        },
       );
-      await ctx.reply(`Pedido #${order.id} asignado al domiciliario ${order.driver_id}. Se le notificó.`);
+      await ctx.reply(
+        notified
+          ? `Pedido #${order.id} asignado al domiciliario ${order.driver_id}. Se le notificó.`
+          : `Pedido #${order.id} asignado al domiciliario ${order.driver_id}, pero no se pudo notificar al domiciliario. Avísale directamente.`,
+      );
     });
   });
 

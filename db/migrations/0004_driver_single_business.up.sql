@@ -1,6 +1,3 @@
--- RLS hides memberships of other businesses from tenant-scoped requests, so the
--- rule "a driver belongs to exactly one business" cannot be checked from the
--- application. The trigger function runs as its (superuser) owner and sees all rows.
 CREATE FUNCTION memberships_driver_single_business() RETURNS trigger
   LANGUAGE plpgsql
   SECURITY DEFINER

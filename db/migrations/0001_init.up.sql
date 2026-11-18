@@ -75,9 +75,6 @@ CREATE TABLE orders (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   confirmed_at timestamptz,
-  -- date_trunc('minute', timestamptz) is not immutable (depends on session
-  -- time zone), so it cannot be indexed directly. The minute bucket is kept
-  -- as a UTC timestamp, which is immutable and indexable.
   created_minute timestamp GENERATED ALWAYS AS
     (date_trunc('minute', created_at AT TIME ZONE 'UTC')) STORED
 );

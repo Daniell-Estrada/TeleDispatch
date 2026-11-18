@@ -1,5 +1,3 @@
--- The cluster-level role teledispatch_app is intentionally kept: roles are
--- shared by every database in the cluster. Its table grants disappear with 0001.
 DROP POLICY tenant_isolation ON rate_rules;
 DROP POLICY tenant_isolation ON drivers;
 DROP POLICY tenant_isolation ON order_events;

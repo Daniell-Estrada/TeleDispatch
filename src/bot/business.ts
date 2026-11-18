@@ -93,7 +93,7 @@ export function registerBusinessFlow(bot: Bot, pool: Pool): void {
       } catch (error) {
         if (!(error instanceof NotAMemberError)) throw error;
         onboarding.set(telegramId, { step: "name", answers: {} });
-        await ctx.reply(`Vamos a registrar tu negocio. ${PROMPTS.name}`);
+        await ctx.reply(`Vamos a registrar tu negocio. Si eres cliente, usa /confirm con el código de tu pedido. ${PROMPTS.name}`);
       }
     }),
   );

@@ -1,10 +1,58 @@
+import { createBot } from "./bot/index";
+import { createPool } from "./db/index";
 import { configSchema } from "./shared/index";
+
+function fail(message: string): never {
+  console.error(message);
+  process.exit(1);
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 const parsed = configSchema.safeParse(process.env);
 if (!parsed.success) {
   const problems = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
-  console.error(`Configuration error: ${problems}. See .env.example.`);
-  process.exit(1);
+  fail(`Error de configuracion: ${problems}. Revisa .env.example.`);
+}
+const config = parsed.data;
+
+const pool = createPool(config.DATABASE_URL);
+try {
+  await pool.query("select 1");
+} catch (error) {
+  await pool.end().catch(() => undefined);
+  fail(`No se pudo conectar a la base de datos: ${describe(error)}`);
 }
 
-console.log("domiciliarios-eje: configuration OK (bot not started)");
+const bot = createBot(config.BOT_TOKEN, pool, config.TELEGRAM_API_ROOT);
+try {
+  const me = await bot.api.getMe();
+  console.log(`Bot @${me.username} autenticado`);
+} catch (error) {
+  await pool.end().catch(() => undefined);
+  fail(`Token de Telegram invalido o Telegram inaccesible: ${describe(error)}`);
+}
+
+let stopping = false;
+const shutdown = () => {
+  if (stopping) return;
+  stopping = true;
+  console.log("Deteniendo el bot...");
+  void bot.stop();
+};
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
+
+try {
+  console.log("Bot en ejecucion (long polling)");
+  await bot.start();
+} catch (error) {
+  await pool.end().catch(() => undefined);
+  fail(`El bot se detuvo por un error: ${describe(error)}`);
+}
+
+await pool.end();
+console.log("Bot detenido");
+process.exit(0);

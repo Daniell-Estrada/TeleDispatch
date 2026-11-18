@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { Bot } from "grammy";
 import type { Pool } from "pg";
-import { createBot } from "../../src/bot";
 import * as service from "../../src/domain/services";
 import { AlreadyRegisteredError, PermissionDeniedError } from "../../src/shared/auth";
 import { resetDatabase, seedTenant, snapshot, testPool } from "../auth/seed";
+import { botHarness } from "../helpers/bot";
 
 let pool: Pool;
 let tenant: Awaited<ReturnType<typeof seedTenant>>;
@@ -19,30 +18,6 @@ afterAll(async () => {
   await pool.end();
 });
 
-function botWithOutbox(): { bot: Bot; replies: string[]; say: (from: number, text: string) => Promise<void> } {
-  const bot = createBot("123:test", pool);
-  const replies: string[] = [];
-  bot.api.config.use(async (_prev, method, payload) => {
-    if (method === "sendMessage") replies.push((payload as { text: string }).text);
-    return { ok: true, result: true } as never;
-  });
-  bot.botInfo = { id: 1, is_bot: true, first_name: "t", username: "t_bot" } as Bot["botInfo"];
-  let updateId = 0;
-  const say = (from: number, text: string) =>
-    bot.handleUpdate({
-      update_id: ++updateId,
-      message: {
-        message_id: updateId,
-        date: 0,
-        chat: { id: from, type: "private", first_name: "u" },
-        from: { id: from, is_bot: false, first_name: "u" },
-        text,
-        ...(text.startsWith("/") ? { entities: [{ type: "bot_command", offset: 0, length: text.length }] } : {}),
-      },
-    });
-  return { bot, replies, say };
-}
-
 async function count(sql: string, params: unknown[]): Promise<number> {
   const { rows } = await pool.query<{ n: number }>(sql, params);
   return rows[0]!.n;
@@ -51,12 +26,12 @@ async function count(sql: string, params: unknown[]): Promise<number> {
 describe("/start bootstrap", () => {
   test("creates exactly one business and one admin membership", async () => {
     const telegramId = 777_001;
-    const { say, replies } = botWithOutbox();
+    const { say, last } = botHarness(pool);
     await say(telegramId, "/start");
     await say(telegramId, "Panaderia Luz");
     await say(telegramId, "Calle 10 #5-5");
     await say(telegramId, "3001234567");
-    expect(replies.at(-1)).toContain("Panaderia Luz");
+    expect(last(telegramId)).toContain("Panaderia Luz");
 
     const rows = await pool.query(
       `SELECT b.name, b.address, b.phone, m.role FROM memberships m

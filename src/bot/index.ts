@@ -9,8 +9,8 @@ import { registerReportsFlow } from "./reports";
 import { registerStaffFlow } from "./staff";
 import { registerZonesFlow } from "./zones";
 
-export function createBot(token: string, pool: Pool): Bot {
-  const bot = new Bot(token);
+export function createBot(token: string, pool: Pool, apiRoot?: string): Bot {
+  const bot = new Bot(token, apiRoot ? { client: { apiRoot } } : undefined);
   registerCustomerFlow(bot, pool);
   registerBusinessFlow(bot, pool);
   registerZonesFlow(bot, pool);

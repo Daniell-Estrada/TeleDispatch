@@ -24,6 +24,15 @@ export type Action =
   | "confirm_order"
   | "read_orders";
 
+const ACTION_LABELS: Record<Action, string> = {
+  configure: "configurar el negocio",
+  register_order: "registrar pedidos",
+  assign_order: "asignar pedidos",
+  change_order_state: "cambiar el estado de pedidos",
+  confirm_order: "confirmar pedidos",
+  read_orders: "consultar pedidos",
+};
+
 const ALLOWED: Record<Role | "customer", readonly Action[]> = {
   admin: ["configure", "register_order", "assign_order", "change_order_state", "read_orders"],
   employee: ["register_order", "assign_order", "read_orders"],
@@ -49,13 +58,13 @@ export class AlreadyRegisteredError extends Error {
 }
 export class PermissionDeniedError extends AuthorizationError {
   constructor(action: Action) {
-    super(`Permiso denegado: ${action}`);
+    super(`Permiso denegado: no tienes autorización para ${ACTION_LABELS[action]}`);
   }
 }
 export class ValidationError extends Error {}
 export class NotFoundError extends Error {
   constructor(what: string) {
-    super(`${what} no encontrado`);
+    super(`No se encontró ${what}`);
   }
 }
 
