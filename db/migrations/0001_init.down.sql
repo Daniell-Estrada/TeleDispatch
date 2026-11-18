@@ -1,0 +1,12 @@
+DROP TABLE order_events;
+DROP TABLE orders;
+DROP TABLE customers;
+DROP TABLE drivers;
+DROP TABLE rate_rules;
+DROP TABLE zones;
+DROP TABLE memberships;
+DROP TABLE users;
+DROP TABLE businesses;
+DROP TYPE order_state;
+DROP TYPE driver_availability;
+DROP TYPE membership_role;

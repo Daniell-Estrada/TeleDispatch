@@ -1,0 +1,24 @@
+{
+  "name": "domiciliarios-eje",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "start": "bun run src/main.ts",
+    "test": "bun test",
+    "demo": "bun run scripts/demo.ts",
+    "migrate": "bun run src/db/migrate-cli.ts up",
+    "migrate:down": "bun run src/db/migrate-cli.ts down"
+  },
+  "dependencies": {
+    "grammy": "latest",
+    "pg": "latest",
+    "zod": "latest",
+    "typescript": "latest"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/pg": "latest"
+  }
+}
