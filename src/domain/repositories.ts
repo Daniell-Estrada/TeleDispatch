@@ -1,0 +1,297 @@
+import type { Tx } from "../db/tenant";
+import type { Role } from "../shared/auth";
+
+export type OrderState =
+  | "received" | "in_preparation" | "ready_for_pickup" | "assigned"
+  | "on_the_way" | "delivered" | "cancelled";
+
+export interface BusinessRow {
+  id: number;
+  name: string;
+  address: string;
+  phone: string | null;
+  customer_status_enabled: boolean;
+}
+export interface ZoneRow { id: number; business_id: number; name: string; active: boolean }
+export interface RateRuleRow { id: number; zone_id: number; fee: string; conditions: string | null }
+export interface MembershipRow { id: number; business_id: number; user_id: number; role: Role }
+export interface DriverRow { id: number; membership_id: number; availability: string; active: boolean }
+export interface CustomerRow { id: number; business_id: number; telegram_id: number; name: string; phone: string | null }
+export interface OrderRow {
+  id: number;
+  business_id: number;
+  customer_id: number;
+  zone_id: number;
+  items: string;
+  address: string;
+  notes: string | null;
+  payment_method: string;
+  fee: string;
+  state: OrderState;
+  driver_id: number | null;
+  created_by: number;
+  confirmed_at: Date | null;
+}
+export interface OrderEventRow {
+  id: number;
+  order_id: number;
+  business_id: number;
+  actor_user_id: number;
+  from_state: OrderState | null;
+  to_state: OrderState | null;
+  note: string | null;
+}
+
+export interface NewOrder {
+  customerId: number;
+  zoneId: number;
+  items: string;
+  address: string;
+  notes?: string;
+  paymentMethod: string;
+  fee: number;
+  createdBy: number;
+}
+
+const ORDER_FIELDS = [
+  "id", "business_id", "customer_id", "zone_id", "items", "address", "notes",
+  "payment_method", "fee", "state", "driver_id", "created_by", "confirmed_at",
+];
+const ORDER_COLUMNS = ORDER_FIELDS.map((field) => `o.${field}`).join(", ");
+const ORDER_RETURNING = ORDER_FIELDS.join(", ");
+
+async function one<T>(tx: Tx, sql: string, params: unknown[]): Promise<T | null> {
+  const { rows } = await tx.query(sql, params);
+  return (rows[0] as T | undefined) ?? null;
+}
+
+async function many<T>(tx: Tx, sql: string, params: unknown[]): Promise<T[]> {
+  const { rows } = await tx.query(sql, params);
+  return rows as T[];
+}
+
+export function getBusiness(tx: Tx, businessId: number) {
+  return one<BusinessRow>(
+    tx,
+    "SELECT id, name, address, phone, customer_status_enabled FROM businesses WHERE id = $1",
+    [businessId],
+  );
+}
+
+export function updateBusiness(
+  tx: Tx,
+  businessId: number,
+  changes: { name?: string; address?: string; phone?: string },
+) {
+  return one<BusinessRow>(
+    tx,
+    `UPDATE businesses
+        SET name = COALESCE($2, name), address = COALESCE($3, address), phone = COALESCE($4, phone)
+      WHERE id = $1
+  RETURNING id, name, address, phone, customer_status_enabled`,
+    [businessId, changes.name ?? null, changes.address ?? null, changes.phone ?? null],
+  );
+}
+
+export function createZone(tx: Tx, businessId: number, name: string) {
+  return one<ZoneRow>(
+    tx,
+    "INSERT INTO zones (business_id, name) VALUES ($1, $2) RETURNING id, business_id, name, active",
+    [businessId, name],
+  );
+}
+
+export function listZones(tx: Tx, businessId: number) {
+  return many<ZoneRow>(
+    tx,
+    "SELECT id, business_id, name, active FROM zones WHERE business_id = $1 ORDER BY id",
+    [businessId],
+  );
+}
+
+export function setZoneActive(tx: Tx, businessId: number, zoneId: number, active: boolean) {
+  return one<ZoneRow>(
+    tx,
+    "UPDATE zones SET active = $3 WHERE id = $2 AND business_id = $1 RETURNING id, business_id, name, active",
+    [businessId, zoneId, active],
+  );
+}
+
+export function createRateRule(tx: Tx, businessId: number, zoneId: number, fee: number, conditions?: string) {
+  return one<RateRuleRow>(
+    tx,
+    `INSERT INTO rate_rules (zone_id, fee, conditions)
+          SELECT z.id, $3, $4 FROM zones z WHERE z.id = $2 AND z.business_id = $1
+      RETURNING id, zone_id, fee, conditions`,
+    [businessId, zoneId, fee, conditions ?? null],
+  );
+}
+
+export function listRateRules(tx: Tx, businessId: number) {
+  return many<RateRuleRow>(
+    tx,
+    `SELECT r.id, r.zone_id, r.fee, r.conditions
+       FROM rate_rules r JOIN zones z ON z.id = r.zone_id
+      WHERE z.business_id = $1 ORDER BY r.id`,
+    [businessId],
+  );
+}
+
+export function listMemberships(tx: Tx, businessId: number) {
+  return many<MembershipRow>(
+    tx,
+    "SELECT id, business_id, user_id, role FROM memberships WHERE business_id = $1 ORDER BY id",
+    [businessId],
+  );
+}
+
+export async function addMembership(tx: Tx, businessId: number, telegramId: number, role: Role) {
+  await tx.query("INSERT INTO users (telegram_id) VALUES ($1) ON CONFLICT (telegram_id) DO NOTHING", [telegramId]);
+  return one<MembershipRow>(
+    tx,
+    `INSERT INTO memberships (business_id, user_id, role)
+          SELECT $1, u.id, $3 FROM users u WHERE u.telegram_id = $2
+      RETURNING id, business_id, user_id, role`,
+    [businessId, telegramId, role],
+  );
+}
+
+export function createDriver(tx: Tx, businessId: number, membershipId: number) {
+  return one<DriverRow>(
+    tx,
+    `INSERT INTO drivers (membership_id)
+          SELECT m.id FROM memberships m WHERE m.id = $2 AND m.business_id = $1
+      RETURNING id, membership_id, availability, active`,
+    [businessId, membershipId],
+  );
+}
+
+export function getDriver(tx: Tx, businessId: number, driverId: number) {
+  return one<DriverRow>(
+    tx,
+    `SELECT d.id, d.membership_id, d.availability, d.active
+       FROM drivers d JOIN memberships m ON m.id = d.membership_id
+      WHERE d.id = $2 AND m.business_id = $1`,
+    [businessId, driverId],
+  );
+}
+
+export function getDriverByMembership(tx: Tx, businessId: number, membershipId: number) {
+  return one<DriverRow>(
+    tx,
+    `SELECT d.id, d.membership_id, d.availability, d.active
+       FROM drivers d JOIN memberships m ON m.id = d.membership_id
+      WHERE d.membership_id = $2 AND m.business_id = $1`,
+    [businessId, membershipId],
+  );
+}
+
+export function createCustomer(tx: Tx, businessId: number, telegramId: number, name: string, phone?: string) {
+  return one<CustomerRow>(
+    tx,
+    `INSERT INTO customers (business_id, telegram_id, name, phone) VALUES ($1, $2, $3, $4)
+      RETURNING id, business_id, telegram_id, name, phone`,
+    [businessId, telegramId, name, phone ?? null],
+  );
+}
+
+export function findCustomerByTelegram(tx: Tx, businessId: number, telegramId: number) {
+  return one<CustomerRow>(
+    tx,
+    "SELECT id, business_id, telegram_id, name, phone FROM customers WHERE business_id = $1 AND telegram_id = $2",
+    [businessId, telegramId],
+  );
+}
+
+export function createOrder(tx: Tx, businessId: number, order: NewOrder) {
+  return one<OrderRow>(
+    tx,
+    `INSERT INTO orders (business_id, customer_id, zone_id, items, address, notes, payment_method, fee, created_by)
+          SELECT $1, c.id, z.id, $4, $5, $6, $7, $8, $9
+            FROM customers c, zones z
+           WHERE c.id = $2 AND c.business_id = $1 AND z.id = $3 AND z.business_id = $1
+      RETURNING ${ORDER_RETURNING}`,
+    [
+      businessId, order.customerId, order.zoneId, order.items, order.address,
+      order.notes ?? null, order.paymentMethod, order.fee, order.createdBy,
+    ],
+  );
+}
+
+export function getOrder(tx: Tx, businessId: number, orderId: number) {
+  return one<OrderRow>(
+    tx,
+    `SELECT ${ORDER_COLUMNS} FROM orders o WHERE o.id = $2 AND o.business_id = $1`,
+    [businessId, orderId],
+  );
+}
+
+export function listOrders(tx: Tx, businessId: number, scope: { customerId?: number; driverId?: number } = {}) {
+  return many<OrderRow>(
+    tx,
+    `SELECT ${ORDER_COLUMNS} FROM orders o
+      WHERE o.business_id = $1
+        AND ($2::bigint IS NULL OR o.customer_id = $2)
+        AND ($3::bigint IS NULL OR o.driver_id = $3)
+      ORDER BY o.id`,
+    [businessId, scope.customerId ?? null, scope.driverId ?? null],
+  );
+}
+
+export function assignDriver(tx: Tx, businessId: number, orderId: number, driverId: number) {
+  return one<OrderRow>(
+    tx,
+    `UPDATE orders o SET driver_id = $3, state = 'assigned', updated_at = now()
+      WHERE o.id = $2 AND o.business_id = $1
+        AND EXISTS (SELECT 1 FROM drivers d JOIN memberships m ON m.id = d.membership_id
+                     WHERE d.id = $3 AND m.business_id = $1)
+  RETURNING ${ORDER_COLUMNS}`,
+    [businessId, orderId, driverId],
+  );
+}
+
+export function setOrderState(tx: Tx, businessId: number, orderId: number, state: OrderState) {
+  return one<OrderRow>(
+    tx,
+    `UPDATE orders o SET state = $3, updated_at = now()
+      WHERE o.id = $2 AND o.business_id = $1
+  RETURNING ${ORDER_COLUMNS}`,
+    [businessId, orderId, state],
+  );
+}
+
+export function confirmOrder(tx: Tx, businessId: number, orderId: number, customerId: number) {
+  return one<OrderRow>(
+    tx,
+    `UPDATE orders o SET confirmed_at = COALESCE(o.confirmed_at, now()), updated_at = now()
+      WHERE o.id = $2 AND o.business_id = $1 AND o.customer_id = $3 AND o.state <> 'cancelled'
+  RETURNING ${ORDER_COLUMNS}`,
+    [businessId, orderId, customerId],
+  );
+}
+
+export function insertOrderEvent(
+  tx: Tx,
+  businessId: number,
+  orderId: number,
+  actorUserId: number,
+  fromState: OrderState | null,
+  toState: OrderState,
+) {
+  return one<OrderEventRow>(
+    tx,
+    `INSERT INTO order_events (order_id, business_id, actor_user_id, from_state, to_state)
+          SELECT o.id, $1, $3, $4, $5 FROM orders o WHERE o.id = $2 AND o.business_id = $1
+      RETURNING id, order_id, business_id, actor_user_id, from_state, to_state, note`,
+    [businessId, orderId, actorUserId, fromState, toState],
+  );
+}
+
+export function listOrderEvents(tx: Tx, businessId: number, orderId: number) {
+  return many<OrderEventRow>(
+    tx,
+    `SELECT id, order_id, business_id, actor_user_id, from_state, to_state, note
+       FROM order_events WHERE business_id = $1 AND order_id = $2 ORDER BY id`,
+    [businessId, orderId],
+  );
+}
