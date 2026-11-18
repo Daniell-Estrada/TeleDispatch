@@ -42,7 +42,7 @@ async function attack(me: Tenant, other: Tenant) {
     listOrders: await repo.listOrders(client, biz),
     assignForeignOrder: await repo.assignDriver(client, biz, other.orderId, me.driverId),
     assignForeignDriver: await repo.assignDriver(client, biz, me.orderId, other.driverId),
-    setOrderState: await repo.setOrderState(client, biz, other.orderId, "cancelled"),
+    setOrderState: await repo.setOrderState(client, biz, other.orderId, "received", "cancelled"),
     confirmOrder: await repo.confirmOrder(client, biz, other.orderId, other.customerId),
     insertOrderEvent: await repo.insertOrderEvent(client, biz, other.orderId, me.admin.staff.userId, null, "received"),
     listOrderEvents: await repo.listOrderEvents(client, biz, other.orderId),

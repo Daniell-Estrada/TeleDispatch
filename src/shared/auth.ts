@@ -52,6 +52,7 @@ export class PermissionDeniedError extends AuthorizationError {
     super(`Permiso denegado: ${action}`);
   }
 }
+export class ValidationError extends Error {}
 export class NotFoundError extends Error {
   constructor(what: string) {
     super(`${what} no encontrado`);

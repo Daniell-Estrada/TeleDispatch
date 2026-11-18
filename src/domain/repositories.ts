@@ -26,7 +26,9 @@ export interface ZoneRow { id: number; business_id: number; name: string; active
 export interface RateRuleRow { id: number; zone_id: number; fee: string; conditions: string | null }
 export interface MembershipRow { id: number; business_id: number; user_id: number; role: Role }
 export interface DriverRow { id: number; membership_id: number; availability: string; active: boolean }
-export interface CustomerRow { id: number; business_id: number; telegram_id: number; name: string; phone: string | null }
+export interface DriverListingRow extends DriverRow { telegram_id: number }
+export interface DriverLoadRow { id: number; telegram_id: number; load: number }
+export interface CustomerRow { id: number; business_id: number; telegram_id: number | null; name: string; phone: string | null }
 export interface OrderRow {
   id: number;
   business_id: number;
@@ -46,7 +48,7 @@ export interface OrderEventRow {
   id: number;
   order_id: number;
   business_id: number;
-  actor_user_id: number;
+  actor_user_id: number | null;
   from_state: OrderState | null;
   to_state: OrderState | null;
   note: string | null;
@@ -144,6 +146,14 @@ export function listZones(tx: Tx, businessId: number) {
   );
 }
 
+export function renameZone(tx: Tx, businessId: number, zoneId: number, name: string) {
+  return one<ZoneRow>(
+    tx,
+    "UPDATE zones SET name = $3 WHERE id = $2 AND business_id = $1 RETURNING id, business_id, name, active",
+    [businessId, zoneId, name],
+  );
+}
+
 export function setZoneActive(tx: Tx, businessId: number, zoneId: number, active: boolean) {
   return one<ZoneRow>(
     tx,
@@ -159,6 +169,28 @@ export function createRateRule(tx: Tx, businessId: number, zoneId: number, fee: 
           SELECT z.id, $3, $4 FROM zones z WHERE z.id = $2 AND z.business_id = $1
       RETURNING id, zone_id, fee, conditions`,
     [businessId, zoneId, fee, conditions ?? null],
+  );
+}
+
+export function updateRateRule(tx: Tx, businessId: number, zoneId: number, fee: number, conditions?: string) {
+  return one<RateRuleRow>(
+    tx,
+    `UPDATE rate_rules r SET fee = $3, conditions = $4
+       FROM zones z
+      WHERE r.zone_id = z.id AND z.id = $2 AND z.business_id = $1
+  RETURNING r.id, r.zone_id, r.fee, r.conditions`,
+    [businessId, zoneId, fee, conditions ?? null],
+  );
+}
+
+export function getZoneCoverage(tx: Tx, businessId: number, zoneId: number) {
+  return one<{ active: boolean; fee: string | null }>(
+    tx,
+    `SELECT z.active, r.fee
+       FROM zones z LEFT JOIN rate_rules r ON r.zone_id = z.id
+      WHERE z.id = $2 AND z.business_id = $1
+      ORDER BY r.id DESC LIMIT 1`,
+    [businessId, zoneId],
   );
 }
 
@@ -211,6 +243,29 @@ export function getDriver(tx: Tx, businessId: number, driverId: number) {
   );
 }
 
+export function listDrivers(tx: Tx, businessId: number) {
+  return many<DriverListingRow>(
+    tx,
+    `SELECT d.id, d.membership_id, d.availability, d.active, u.telegram_id
+       FROM drivers d
+       JOIN memberships m ON m.id = d.membership_id
+       JOIN users u ON u.id = m.user_id
+      WHERE m.business_id = $1 ORDER BY d.id`,
+    [businessId],
+  );
+}
+
+export function setDriverActive(tx: Tx, businessId: number, driverId: number, active: boolean) {
+  return one<DriverRow>(
+    tx,
+    `UPDATE drivers d SET active = $3
+       FROM memberships m
+      WHERE d.id = $2 AND m.id = d.membership_id AND m.business_id = $1
+  RETURNING d.id, d.membership_id, d.availability, d.active`,
+    [businessId, driverId, active],
+  );
+}
+
 export function getDriverByMembership(tx: Tx, businessId: number, membershipId: number) {
   return one<DriverRow>(
     tx,
@@ -221,7 +276,7 @@ export function getDriverByMembership(tx: Tx, businessId: number, membershipId: 
   );
 }
 
-export function createCustomer(tx: Tx, businessId: number, telegramId: number, name: string, phone?: string) {
+export function createCustomer(tx: Tx, businessId: number, telegramId: number | null, name: string, phone?: string) {
   return one<CustomerRow>(
     tx,
     `INSERT INTO customers (business_id, telegram_id, name, phone) VALUES ($1, $2, $3, $4)
@@ -235,6 +290,14 @@ export function findCustomerByTelegram(tx: Tx, businessId: number, telegramId: n
     tx,
     "SELECT id, business_id, telegram_id, name, phone FROM customers WHERE business_id = $1 AND telegram_id = $2",
     [businessId, telegramId],
+  );
+}
+
+export function findCustomerByPhone(tx: Tx, businessId: number, phone: string) {
+  return one<CustomerRow>(
+    tx,
+    "SELECT id, business_id, telegram_id, name, phone FROM customers WHERE business_id = $1 AND phone = $2",
+    [businessId, phone],
   );
 }
 
@@ -277,7 +340,7 @@ export function assignDriver(tx: Tx, businessId: number, orderId: number, driver
   return one<OrderRow>(
     tx,
     `UPDATE orders o SET driver_id = $3, state = 'assigned', updated_at = now()
-      WHERE o.id = $2 AND o.business_id = $1
+      WHERE o.id = $2 AND o.business_id = $1 AND o.state = 'ready_for_pickup'
         AND EXISTS (SELECT 1 FROM drivers d JOIN memberships m ON m.id = d.membership_id
                      WHERE d.id = $3 AND m.business_id = $1)
   RETURNING ${ORDER_COLUMNS}`,
@@ -285,23 +348,91 @@ export function assignDriver(tx: Tx, businessId: number, orderId: number, driver
   );
 }
 
-export function setOrderState(tx: Tx, businessId: number, orderId: number, state: OrderState) {
+export function reassignDriver(tx: Tx, businessId: number, orderId: number, driverId: number) {
   return one<OrderRow>(
     tx,
-    `UPDATE orders o SET state = $3, updated_at = now()
-      WHERE o.id = $2 AND o.business_id = $1
+    `UPDATE orders o SET driver_id = $3, updated_at = now()
+      WHERE o.id = $2 AND o.business_id = $1 AND o.state = 'assigned'
   RETURNING ${ORDER_COLUMNS}`,
-    [businessId, orderId, state],
+    [businessId, orderId, driverId],
+  );
+}
+
+export function listActiveDriverLoads(tx: Tx, businessId: number) {
+  return many<DriverLoadRow>(
+    tx,
+    `SELECT d.id, u.telegram_id, count(o.id)::int AS load
+       FROM drivers d
+       JOIN memberships m ON m.id = d.membership_id
+       JOIN users u ON u.id = m.user_id
+       LEFT JOIN orders o ON o.driver_id = d.id AND o.state = 'on_the_way'
+      WHERE m.business_id = $1 AND d.active
+      GROUP BY d.id, u.telegram_id ORDER BY d.id`,
+    [businessId],
+  );
+}
+
+export function setOrderState(
+  tx: Tx,
+  businessId: number,
+  orderId: number,
+  fromState: OrderState,
+  toState: OrderState,
+) {
+  return one<OrderRow>(
+    tx,
+    `UPDATE orders o SET state = $4, updated_at = now()
+      WHERE o.id = $2 AND o.business_id = $1 AND o.state = $3
+  RETURNING ${ORDER_COLUMNS}`,
+    [businessId, orderId, fromState, toState],
   );
 }
 
 export function confirmOrder(tx: Tx, businessId: number, orderId: number, customerId: number) {
   return one<OrderRow>(
     tx,
-    `UPDATE orders o SET confirmed_at = COALESCE(o.confirmed_at, now()), updated_at = now()
-      WHERE o.id = $2 AND o.business_id = $1 AND o.customer_id = $3 AND o.state <> 'cancelled'
+    `UPDATE orders o SET confirmed_at = now(), updated_at = now()
+      WHERE o.id = $2 AND o.business_id = $1 AND o.customer_id = $3
+        AND o.state <> 'cancelled' AND o.confirmed_at IS NULL
   RETURNING ${ORDER_COLUMNS}`,
     [businessId, orderId, customerId],
+  );
+}
+
+export function insertConfirmationEvent(tx: Tx, businessId: number, orderId: number) {
+  return one<OrderEventRow>(
+    tx,
+    `INSERT INTO order_events (order_id, business_id)
+          SELECT o.id, $1 FROM orders o WHERE o.id = $2 AND o.business_id = $1
+      RETURNING id, order_id, business_id, actor_user_id, from_state, to_state, note`,
+    [businessId, orderId],
+  );
+}
+
+export function findOrderByCode(tx: Tx, businessId: number, code: string) {
+  return one<OrderRow>(
+    tx,
+    `SELECT ${ORDER_COLUMNS} FROM orders o WHERE o.business_id = $1 AND o.confirmation_code = $2`,
+    [businessId, code],
+  );
+}
+
+export async function getConfirmationCode(tx: Tx, businessId: number, orderId: number) {
+  const row = await one<{ confirmation_code: string }>(
+    tx,
+    "SELECT confirmation_code FROM orders WHERE id = $2 AND business_id = $1",
+    [businessId, orderId],
+  );
+  return row?.confirmation_code ?? null;
+}
+
+export function linkCustomerTelegram(tx: Tx, businessId: number, customerId: number, telegramId: number) {
+  return one<CustomerRow>(
+    tx,
+    `UPDATE customers SET telegram_id = $3
+      WHERE id = $2 AND business_id = $1 AND (telegram_id IS NULL OR telegram_id = $3)
+  RETURNING id, business_id, telegram_id, name, phone`,
+    [businessId, customerId, telegramId],
   );
 }
 
@@ -322,11 +453,73 @@ export function insertOrderEvent(
   );
 }
 
+export function insertOrderNote(tx: Tx, businessId: number, orderId: number, actorUserId: number, note: string) {
+  return one<OrderEventRow>(
+    tx,
+    `INSERT INTO order_events (order_id, business_id, actor_user_id, note)
+          SELECT o.id, $1, $3, $4 FROM orders o WHERE o.id = $2 AND o.business_id = $1
+      RETURNING id, order_id, business_id, actor_user_id, from_state, to_state, note`,
+    [businessId, orderId, actorUserId, note],
+  );
+}
+
 export function listOrderEvents(tx: Tx, businessId: number, orderId: number) {
   return many<OrderEventRow>(
     tx,
     `SELECT id, order_id, business_id, actor_user_id, from_state, to_state, note
        FROM order_events WHERE business_id = $1 AND order_id = $2 ORDER BY id`,
     [businessId, orderId],
+  );
+}
+
+export interface OrderReportFilter {
+  from?: Date;
+  to?: Date;
+  state?: OrderState;
+  driverId?: number;
+  zoneId?: number;
+}
+
+const REPORT_WHERE = `o.business_id = $1
+        AND ($2::timestamptz IS NULL OR o.created_at >= $2)
+        AND ($3::timestamptz IS NULL OR o.created_at < $3)
+        AND ($4::text IS NULL OR o.state::text = $4)
+        AND ($5::bigint IS NULL OR o.driver_id = $5)
+        AND ($6::bigint IS NULL OR o.zone_id = $6)`;
+
+function reportParams(businessId: number, filter: OrderReportFilter) {
+  return [
+    businessId,
+    filter.from ?? null,
+    filter.to ?? null,
+    filter.state ?? null,
+    filter.driverId ?? null,
+    filter.zoneId ?? null,
+  ];
+}
+
+export function listReportOrders(tx: Tx, businessId: number, filter: OrderReportFilter) {
+  return many<OrderRow>(
+    tx,
+    `SELECT ${ORDER_COLUMNS} FROM orders o WHERE ${REPORT_WHERE} ORDER BY o.id`,
+    reportParams(businessId, filter),
+  );
+}
+
+export function countOrdersByState(tx: Tx, businessId: number, filter: OrderReportFilter) {
+  return many<{ state: OrderState; count: number }>(
+    tx,
+    `SELECT o.state::text AS state, count(*)::int AS count FROM orders o
+      WHERE ${REPORT_WHERE} GROUP BY o.state ORDER BY o.state`,
+    reportParams(businessId, filter),
+  );
+}
+
+export function countOrdersByDriver(tx: Tx, businessId: number, filter: OrderReportFilter) {
+  return many<{ driver_id: number | null; count: number }>(
+    tx,
+    `SELECT o.driver_id, count(*)::int AS count FROM orders o
+      WHERE ${REPORT_WHERE} GROUP BY o.driver_id ORDER BY o.driver_id NULLS LAST`,
+    reportParams(businessId, filter),
   );
 }

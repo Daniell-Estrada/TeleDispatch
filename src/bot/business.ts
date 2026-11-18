@@ -4,7 +4,13 @@ import { ZodError } from "zod";
 import { resolveStaffActor } from "../domain/auth";
 import type { BusinessChanges, BusinessRow } from "../domain/repositories";
 import * as service from "../domain/services";
-import { AlreadyRegisteredError, AuthorizationError, NotAMemberError, NotFoundError } from "../shared/auth";
+import {
+  AlreadyRegisteredError,
+  AuthorizationError,
+  NotAMemberError,
+  NotFoundError,
+  ValidationError,
+} from "../shared/auth";
 import { authMiddleware, type AuthContext } from "./auth";
 
 const STEPS = ["name", "address", "contact"] as const;
@@ -27,13 +33,18 @@ const FIELD_PROMPTS: Record<EditField, string> = {
 function describeError(error: unknown): string | null {
   if (error instanceof SyntaxError) return "JSON no válido";
   if (error instanceof ZodError) return `Valor no válido: ${error.issues.map((i) => i.message).join("; ")}`;
-  if (error instanceof AuthorizationError || error instanceof AlreadyRegisteredError || error instanceof NotFoundError) {
+  if (
+    error instanceof AuthorizationError ||
+    error instanceof AlreadyRegisteredError ||
+    error instanceof NotFoundError ||
+    error instanceof ValidationError
+  ) {
     return error.message;
   }
   return null;
 }
 
-async function guarded(ctx: Context, action: () => Promise<void>): Promise<void> {
+export async function guarded(ctx: Context, action: () => Promise<void>): Promise<void> {
   try {
     await action();
   } catch (error) {

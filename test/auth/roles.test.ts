@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Pool } from "pg";
 import { resolveCustomerActor, resolveStaffActor } from "../../src/domain/auth";
+import type { OrderState } from "../../src/domain/repositories";
 import * as service from "../../src/domain/services";
 import {
   AmbiguousMembershipError,
@@ -70,22 +71,31 @@ describe("role matrix", () => {
       customerId: a.customerId, zoneId: a.zoneId, items: "1 cafe", address: `Calle ${Math.random()}`,
       paymentMethod: "cash", fee: 1000,
     });
-  const assign = (actor: Actor) => service.assignOrder(pool, actor, a.orderId, a.driverId);
-  const changeState = (actor: Actor) => service.changeOrderState(pool, actor, a.orderId, "on_the_way");
+  const assign = (actor: Actor, orderId = a.orderId) => service.assignOrder(pool, actor, orderId, a.driverId);
+  const changeState = (actor: Actor, orderId = a.orderId, state: OrderState = "on_the_way") =>
+    service.changeOrderState(pool, actor, orderId, state);
+  const readyOrder = async () => {
+    const created = await register(a.admin.staff);
+    await changeState(a.admin.staff, created.id, "in_preparation");
+    await changeState(a.admin.staff, created.id, "ready_for_pickup");
+    return created.id;
+  };
   const confirm = (actor: Actor) => service.confirmOrder(pool, actor, a.orderId);
 
   test("admin can configure, register, assign and change state", async () => {
     await configure(a.admin.staff);
     await register(a.admin.staff);
-    await assign(a.admin.staff);
-    await changeState(a.admin.staff);
+    const orderId = await readyOrder();
+    await assign(a.admin.staff, orderId);
+    await changeState(a.admin.staff, orderId);
   });
 
   test("employee can register and assign but not configure or change state", async () => {
     await register(a.employee.staff);
-    await assign(a.employee.staff);
+    const orderId = await readyOrder();
+    await assign(a.employee.staff, orderId);
     await denied(configure(a.employee.staff));
-    await denied(changeState(a.employee.staff));
+    await denied(changeState(a.employee.staff, orderId));
   });
 
   test("driver cannot configure, register, assign or confirm", async () => {
@@ -110,11 +120,13 @@ describe("role matrix", () => {
   });
 
   test("driver changes only orders assigned to them", async () => {
-    await service.assignOrder(pool, a.admin.staff, a.orderId, a.driverId);
+    const orderId = await readyOrder();
+    await service.assignOrder(pool, a.admin.staff, orderId, a.driverId);
     const before = await snapshot(pool, a.businessId);
-    await denied(service.changeOrderState(pool, a.otherDriver.staff, a.orderId, "delivered"));
+    await denied(service.changeOrderState(pool, a.otherDriver.staff, orderId, "on_the_way"));
     expect(await snapshot(pool, a.businessId)).toEqual(before);
-    const updated = await service.changeOrderState(pool, a.driver.staff, a.orderId, "delivered");
+    await service.changeOrderState(pool, a.driver.staff, orderId, "on_the_way");
+    const updated = await service.changeOrderState(pool, a.driver.staff, orderId, "delivered");
     expect(updated.state).toBe("delivered");
   });
 
