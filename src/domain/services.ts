@@ -444,6 +444,13 @@ export async function linkCustomer(
   return withBusiness(pool, businessId, async (tx) => {
     const order = await repo.findOrderByCode(tx, businessId, match[2]!);
     if (!order) throw new NotFoundError("el pedido");
+    const { rows: [usedElsewhere] } = await tx.query(
+      "SELECT telegram_id_used_elsewhere($1::bigint, $2::int) AS result",
+      [telegramId, businessId],
+    );
+    if (usedElsewhere && usedElsewhere.result) {
+      throw new ValidationError("Esta cuenta de Telegram ya está vinculada a otro negocio");
+    }
     const existing = await repo.findCustomerByTelegram(tx, businessId, telegramId);
     if (existing && existing.id !== order.customer_id) {
       throw new ValidationError("Esta cuenta de Telegram ya está vinculada a otro cliente de este negocio");

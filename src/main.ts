@@ -8,7 +8,13 @@ function fail(message: string): never {
 }
 
 function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (error instanceof Error) {
+    const code = (error as { code?: string }).code
+      ? ` (Código: ${(error as { code?: string }).code})`
+      : '';
+    return error.message + code;
+  }
+  return String(error);
 }
 
 const parsed = configSchema.safeParse(process.env);

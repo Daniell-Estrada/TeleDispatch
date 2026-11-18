@@ -43,6 +43,16 @@ export async function resolveCustomerActor(
   businessId: number,
   telegramId: number,
 ): Promise<CustomerActor | null> {
+  const [countRow] = await withTelegramId(pool, telegramId, async (tx) => {
+    const { rows } = await tx.query<{ n: number }>(
+      "SELECT telegram_id_business_count($1::bigint) AS n",
+      [telegramId],
+    );
+    return rows;
+  });
+  if (countRow && Number(countRow.n) > 1) {
+    throw new AmbiguousMembershipError();
+  }
   const customer = await withBusiness(pool, businessId, (tx) =>
     findCustomerByTelegram(tx, businessId, telegramId),
   );

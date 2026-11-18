@@ -5,6 +5,8 @@ import * as repo from "../../src/domain/repositories";
 import * as service from "../../src/domain/services";
 import { NotFoundError, ValidationError } from "../../src/shared/auth";
 import { resetDatabase, seedTenant, snapshot, testPool } from "../auth/seed";
+import { AmbiguousMembershipError } from "../../src/shared/auth";
+import { resolveCustomerActor } from "../../src/domain/auth";
 
 type Tenant = Awaited<ReturnType<typeof seedTenant>>;
 
@@ -138,5 +140,42 @@ describe("customer confirmation and status", () => {
     await expect(service.getOrderStatus(pool, b.customer, order.id)).rejects.toBeInstanceOf(NotFoundError);
     await expect(service.confirmOrder(pool, b.customer, order.id)).rejects.toBeInstanceOf(NotFoundError);
     await expect(service.getConfirmationCode(pool, b.admin.staff, order.id)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  test("business B customer redeeming business A's code is rejected", async () => {
+    const order = await newOrder(a);
+    const code = await service.getConfirmationCode(pool, a.admin.staff, order.id);
+    const before = await snapshot(pool, a.businessId);
+    await expect(service.linkCustomer(pool, b.customerTelegramId, code)).rejects.toBeInstanceOf(ValidationError);
+    expect(await snapshot(pool, a.businessId)).toEqual(before);
+  });
+
+  test("business A's own customer can still redeem and confirm", async () => {
+    const { rows } = await pool.query<{ id: number }>(
+      `INSERT INTO orders (business_id, customer_id, zone_id, items, address, payment_method, fee, created_by)
+       VALUES ($1, $2, $3, '2 pizzas', 'Calle 5 bis', 'cash', 3000, $4) RETURNING id`,
+      [a.businessId, a.customerId, a.zoneId, a.admin.staff.userId],
+    );
+    const orderId = rows[0]!.id;
+    const code = await service.getConfirmationCode(pool, a.admin.staff, orderId);
+    const { actor } = await service.linkCustomer(pool, a.customerTelegramId, code);
+    expect(actor).toEqual({ kind: "customer", customerId: a.customerId, businessId: a.businessId });
+    const confirmed = await service.confirmOrder(pool, actor, orderId);
+    expect(confirmed.confirmed_at).not.toBeNull();
+  });
+
+  test("telegram id present in two businesses is rejected at resolution", async () => {
+    await pool.query("UPDATE customers SET telegram_id = $1 WHERE id = $2", [a.customerTelegramId, b.otherCustomerId]);
+    await expect(resolveCustomerActor(pool, a.businessId, a.customerTelegramId)).rejects.toBeInstanceOf(AmbiguousMembershipError);
+  });
+
+  test("no regressions - existing linkCustomer scenarios still pass", async () => {
+    const order = await newOrder(a);
+    const code = await service.getConfirmationCode(pool, a.admin.staff, order.id);
+    const linked = await service.linkCustomer(pool, 777_010, code);
+    expect(linked.orderId).toBe(order.id);
+    expect(linked.actor).toEqual({ kind: "customer", customerId: order.customer_id, businessId: a.businessId });
+    const again = await service.linkCustomer(pool, 777_010, code.toUpperCase());
+    expect(again.actor).toEqual(linked.actor);
   });
 });
