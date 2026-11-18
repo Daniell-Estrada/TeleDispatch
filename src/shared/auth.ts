@@ -24,10 +24,6 @@ export type Action =
   | "confirm_order"
   | "read_orders";
 
-/**
- * Role matrix. Ownership limits (a driver only touches orders assigned to them,
- * a customer only their own) are enforced by the services on top of this.
- */
 const ALLOWED: Record<Role | "customer", readonly Action[]> = {
   admin: ["configure", "register_order", "assign_order", "change_order_state", "read_orders"],
   employee: ["register_order", "assign_order", "read_orders"],
@@ -38,27 +34,27 @@ const ALLOWED: Record<Role | "customer", readonly Action[]> = {
 export class AuthorizationError extends Error {}
 export class NotAMemberError extends AuthorizationError {
   constructor() {
-    super("This Telegram user does not belong to any business");
+    super("Este usuario de Telegram no pertenece a ningún negocio");
   }
 }
 export class AmbiguousMembershipError extends AuthorizationError {
   constructor() {
-    super("This Telegram user belongs to more than one business; multi-business is not supported");
+    super("Este usuario de Telegram pertenece a más de un negocio; no se admite multinegocio");
   }
 }
 export class AlreadyRegisteredError extends Error {
   constructor() {
-    super("This Telegram user already belongs to a business");
+    super("Este usuario de Telegram ya pertenece a un negocio");
   }
 }
 export class PermissionDeniedError extends AuthorizationError {
   constructor(action: Action) {
-    super(`Permission denied: ${action}`);
+    super(`Permiso denegado: ${action}`);
   }
 }
 export class NotFoundError extends Error {
   constructor(what: string) {
-    super(`${what} not found`);
+    super(`${what} no encontrado`);
   }
 }
 

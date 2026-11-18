@@ -15,18 +15,17 @@ import {
 import * as repo from "./repositories";
 import type { BusinessChanges, NewOrder, OrderState } from "./repositories";
 
-const text = z.string().trim().min(1).max(200);
+const text = z.string().trim().min(1, "El texto no puede estar vacío").max(200, "El texto no puede superar 200 caracteres");
 const newBusinessSchema = z.object({ name: text, address: text, contact: text });
 const businessChangesSchema = z.object({
   name: text.optional(),
   address: text.optional(),
   phone: text.optional(),
   hours: z.record(z.string(), z.unknown()).optional(),
-  orderCutoffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM").optional(),
+  orderCutoffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Usa el formato HH:MM").optional(),
   customerStatusEnabled: z.boolean().optional(),
 });
 
-/** Creates a business and its first admin membership for the Telegram user, in one transaction. */
 export async function createBusiness(
   pool: Pool,
   telegramId: number,

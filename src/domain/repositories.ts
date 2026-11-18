@@ -85,7 +85,6 @@ export function getBusiness(tx: Tx, businessId: number) {
   return one<BusinessRow>(tx, `SELECT ${BUSINESS_COLUMNS} FROM businesses WHERE id = $1`, [businessId]);
 }
 
-/** Inserts a business and scopes the transaction to it, so rows created next pass row-level security. */
 export async function createBusiness(tx: Tx, input: { name: string; address: string; phone: string }) {
   const { rows } = await tx.query("SELECT nextval(pg_get_serial_sequence('businesses', 'id')) AS id");
   const id = rows[0].id as number;

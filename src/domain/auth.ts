@@ -16,7 +16,6 @@ interface MembershipLookup {
   role: Role;
 }
 
-/** Resolves a Telegram user to exactly one membership; more than one business is rejected. */
 export async function resolveStaffActor(pool: Pool, telegramId: number): Promise<StaffActor> {
   const memberships = await withTelegramId(pool, telegramId, async (tx) => {
     const { rows } = await tx.query<MembershipLookup>(
@@ -39,7 +38,6 @@ export async function resolveStaffActor(pool: Pool, telegramId: number): Promise
   };
 }
 
-/** Resolves a Telegram user to their customer record in the given business, or null. */
 export async function resolveCustomerActor(
   pool: Pool,
   businessId: number,

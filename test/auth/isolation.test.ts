@@ -15,7 +15,6 @@ beforeAll(async () => {
   await resetDatabase(pool);
   a = await seedTenant(pool, "A");
   b = await seedTenant(pool, "B");
-  // Superuser connection: RLS is bypassed, so only the explicit business_id filter protects B.
   client = await pool.connect();
 });
 
@@ -24,7 +23,6 @@ afterAll(async () => {
   await pool.end();
 });
 
-/** Calls every repository function as tenant `me` aimed at the ids of tenant `other`. */
 async function attack(me: Tenant, other: Tenant) {
   const biz = me.businessId;
   return {

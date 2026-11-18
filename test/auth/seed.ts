@@ -34,7 +34,6 @@ async function member(pool: Pool, businessId: number, role: "admin" | "employee"
   return { telegramId, staff };
 }
 
-/** Seeds one complete business as superuser (bypasses RLS) and returns ids and actors. */
 export async function seedTenant(pool: Pool, name: string) {
   const businessId = await id(pool, "INSERT INTO businesses (name, address) VALUES ($1, 'Calle 1') RETURNING id", [name]);
   const zoneId = await id(pool, "INSERT INTO zones (business_id, name) VALUES ($1, 'Centro') RETURNING id", [businessId]);
@@ -86,7 +85,6 @@ const SNAPSHOT_QUERIES: Record<string, string> = {
   order_events: "SELECT * FROM order_events WHERE business_id = $1 ORDER BY id",
 };
 
-/** Every business-scoped row of one tenant, read as superuser, for before/after comparison. */
 export async function snapshot(pool: Pool, businessId: number): Promise<Record<string, unknown[]>> {
   const result: Record<string, unknown[]> = {};
   for (const [table, sql] of Object.entries(SNAPSHOT_QUERIES)) {

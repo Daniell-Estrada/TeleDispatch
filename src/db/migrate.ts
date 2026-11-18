@@ -43,7 +43,6 @@ async function runInTransaction(pool: Pool, statements: Array<[string, unknown[]
   }
 }
 
-/** Applies every pending migration in order; returns the names applied. */
 export async function migrateUp(pool: Pool): Promise<string[]> {
   const done = new Set(await applied(pool));
   const pending = (await listMigrations()).filter((name) => !done.has(name));
@@ -56,7 +55,6 @@ export async function migrateUp(pool: Pool): Promise<string[]> {
   return pending;
 }
 
-/** Rolls back the last `steps` applied migrations (default: all); returns the names reverted. */
 export async function migrateDown(pool: Pool, steps = Infinity): Promise<string[]> {
   const toRevert = (await applied(pool)).reverse().slice(0, steps);
   for (const name of toRevert) {

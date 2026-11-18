@@ -2,7 +2,6 @@ import type { Pool, PoolClient } from "pg";
 
 export type Tx = PoolClient;
 
-/** Non-bypass role every request runs as, so row-level security always applies. */
 export const APP_ROLE = "teledispatch_app";
 
 async function inRequestTransaction<T>(
@@ -28,12 +27,10 @@ async function inRequestTransaction<T>(
   }
 }
 
-/** Runs one request inside a transaction scoped to a single business (app.business_id). */
 export function withBusiness<T>(pool: Pool, businessId: number, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return inRequestTransaction(pool, { "app.business_id": businessId }, fn);
 }
 
-/** Runs the pre-tenant lookup of a Telegram user's own memberships (app.telegram_id). */
 export function withTelegramId<T>(pool: Pool, telegramId: number, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return inRequestTransaction(pool, { "app.telegram_id": telegramId }, fn);
 }

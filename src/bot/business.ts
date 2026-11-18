@@ -10,23 +10,23 @@ import { authMiddleware, type AuthContext } from "./auth";
 const STEPS = ["name", "address", "contact"] as const;
 type Step = (typeof STEPS)[number];
 const PROMPTS: Record<Step, string> = {
-  name: "What is the name of your business?",
-  address: "What is its address?",
-  contact: "What contact phone or handle should customers use?",
+  name: "¿Cuál es el nombre de tu negocio?",
+  address: "¿Cuál es la dirección del negocio?",
+  contact: "¿Qué teléfono o usuario de contacto deben usar los clientes?",
 };
 
 type EditField = "name" | "address" | "phone" | "hours" | "cutoff";
 const FIELD_PROMPTS: Record<EditField, string> = {
-  name: "Send the new business name.",
-  address: "Send the new address.",
-  phone: "Send the new contact.",
-  hours: 'Send the opening hours as a JSON object, e.g. {"mon": "08:00-18:00"}.',
-  cutoff: "Send the order cutoff time as HH:MM.",
+  name: "Envía el nuevo nombre del negocio.",
+  address: "Envía la nueva dirección.",
+  phone: "Envía el nuevo contacto.",
+  hours: 'Envía el horario de atención como objeto JSON, por ejemplo {"mon": "08:00-18:00"}.',
+  cutoff: "Envía la hora límite de pedidos en formato HH:MM.",
 };
 
 function describeError(error: unknown): string | null {
-  if (error instanceof SyntaxError) return "Invalid JSON";
-  if (error instanceof ZodError) return `Invalid value: ${error.issues.map((i) => i.message).join("; ")}`;
+  if (error instanceof SyntaxError) return "JSON no válido";
+  if (error instanceof ZodError) return `Valor no válido: ${error.issues.map((i) => i.message).join("; ")}`;
   if (error instanceof AuthorizationError || error instanceof AlreadyRegisteredError || error instanceof NotFoundError) {
     return error.message;
   }
@@ -45,18 +45,18 @@ async function guarded(ctx: Context, action: () => Promise<void>): Promise<void>
 
 function summary(business: BusinessRow): string {
   return [
-    `Name: ${business.name}`,
-    `Address: ${business.address}`,
-    `Contact: ${business.phone ?? "-"}`,
-    `Hours: ${JSON.stringify(business.hours)}`,
-    `Order cutoff: ${business.parameters.order_cutoff_time ?? "-"}`,
-    `Customer status updates: ${business.customer_status_enabled ? "on" : "off"}`,
+    `Nombre: ${business.name}`,
+    `Dirección: ${business.address}`,
+    `Contacto: ${business.phone ?? "-"}`,
+    `Horario: ${JSON.stringify(business.hours)}`,
+    `Hora límite de pedidos: ${business.parameters.order_cutoff_time ?? "-"}`,
+    `Avisos de estado al cliente: ${business.customer_status_enabled ? "activados" : "desactivados"}`,
   ].join("\n");
 }
 
 const keyboard = new InlineKeyboard()
-  .text("Name", "edit:name").text("Address", "edit:address").text("Contact", "edit:phone").row()
-  .text("Hours", "edit:hours").text("Cutoff", "edit:cutoff").text("Toggle status updates", "toggle:status");
+  .text("Nombre", "edit:name").text("Dirección", "edit:address").text("Contacto", "edit:phone").row()
+  .text("Horario", "edit:hours").text("Hora límite", "edit:cutoff").text("Avisos de estado", "toggle:status");
 
 function parseChange(field: EditField, value: string): BusinessChanges {
   switch (field) {
@@ -78,11 +78,11 @@ export function registerBusinessFlow(bot: Bot, pool: Pool): void {
       const telegramId = ctx.from!.id;
       try {
         await resolveStaffActor(pool, telegramId);
-        await ctx.reply("Welcome back. Admins can use /business to view and edit the business.");
+        await ctx.reply("Bienvenido de nuevo. Los administradores pueden usar /business para ver y editar el negocio.");
       } catch (error) {
         if (!(error instanceof NotAMemberError)) throw error;
         onboarding.set(telegramId, { step: "name", answers: {} });
-        await ctx.reply(`Let's register your business. ${PROMPTS.name}`);
+        await ctx.reply(`Vamos a registrar tu negocio. ${PROMPTS.name}`);
       }
     }),
   );
@@ -104,7 +104,7 @@ export function registerBusinessFlow(bot: Bot, pool: Pool): void {
         address: state.answers.address!,
         contact: state.answers.contact!,
       });
-      await ctx.reply(`Business "${business.name}" created. You are its admin. Use /business to manage it.`);
+      await ctx.reply(`Negocio "${business.name}" creado. Eres su administrador. Usa /business para gestionarlo.`);
     });
   });
 
