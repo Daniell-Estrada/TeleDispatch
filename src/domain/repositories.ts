@@ -10,7 +10,17 @@ export interface BusinessRow {
   name: string;
   address: string;
   phone: string | null;
+  hours: Record<string, unknown>;
+  parameters: { order_cutoff_time?: string };
   customer_status_enabled: boolean;
+}
+export interface BusinessChanges {
+  name?: string;
+  address?: string;
+  phone?: string;
+  hours?: Record<string, unknown>;
+  orderCutoffTime?: string;
+  customerStatusEnabled?: boolean;
 }
 export interface ZoneRow { id: number; business_id: number; name: string; active: boolean }
 export interface RateRuleRow { id: number; zone_id: number; fee: string; conditions: string | null }
@@ -59,6 +69,7 @@ const ORDER_FIELDS = [
 ];
 const ORDER_COLUMNS = ORDER_FIELDS.map((field) => `o.${field}`).join(", ");
 const ORDER_RETURNING = ORDER_FIELDS.join(", ");
+const BUSINESS_COLUMNS = "id, name, address, phone, hours, parameters, customer_status_enabled";
 
 async function one<T>(tx: Tx, sql: string, params: unknown[]): Promise<T | null> {
   const { rows } = await tx.query(sql, params);
@@ -71,26 +82,51 @@ async function many<T>(tx: Tx, sql: string, params: unknown[]): Promise<T[]> {
 }
 
 export function getBusiness(tx: Tx, businessId: number) {
-  return one<BusinessRow>(
-    tx,
-    "SELECT id, name, address, phone, customer_status_enabled FROM businesses WHERE id = $1",
-    [businessId],
-  );
+  return one<BusinessRow>(tx, `SELECT ${BUSINESS_COLUMNS} FROM businesses WHERE id = $1`, [businessId]);
 }
 
-export function updateBusiness(
-  tx: Tx,
-  businessId: number,
-  changes: { name?: string; address?: string; phone?: string },
-) {
+/** Inserts a business and scopes the transaction to it, so rows created next pass row-level security. */
+export async function createBusiness(tx: Tx, input: { name: string; address: string; phone: string }) {
+  const { rows } = await tx.query("SELECT nextval(pg_get_serial_sequence('businesses', 'id')) AS id");
+  const id = rows[0].id as number;
+  await tx.query("SELECT set_config('app.business_id', $1, true)", [String(id)]);
+  const business = await one<BusinessRow>(
+    tx,
+    `INSERT INTO businesses (id, name, address, phone) OVERRIDING SYSTEM VALUE
+          VALUES ($1, $2, $3, $4) RETURNING ${BUSINESS_COLUMNS}`,
+    [id, input.name, input.address, input.phone],
+  );
+  return business!;
+}
+
+export function updateBusiness(tx: Tx, businessId: number, changes: BusinessChanges) {
   return one<BusinessRow>(
     tx,
     `UPDATE businesses
-        SET name = COALESCE($2, name), address = COALESCE($3, address), phone = COALESCE($4, phone)
+        SET name = COALESCE($2, name), address = COALESCE($3, address), phone = COALESCE($4, phone),
+            hours = COALESCE($5::jsonb, hours),
+            parameters = parameters || COALESCE($6::jsonb, '{}'::jsonb),
+            customer_status_enabled = COALESCE($7, customer_status_enabled)
       WHERE id = $1
-  RETURNING id, name, address, phone, customer_status_enabled`,
-    [businessId, changes.name ?? null, changes.address ?? null, changes.phone ?? null],
+  RETURNING ${BUSINESS_COLUMNS}`,
+    [
+      businessId,
+      changes.name ?? null,
+      changes.address ?? null,
+      changes.phone ?? null,
+      changes.hours === undefined ? null : JSON.stringify(changes.hours),
+      changes.orderCutoffTime === undefined ? null : JSON.stringify({ order_cutoff_time: changes.orderCutoffTime }),
+      changes.customerStatusEnabled ?? null,
+    ],
   );
+}
+
+export async function countMembershipsByTelegram(tx: Tx, telegramId: number): Promise<number> {
+  const { rows } = await tx.query(
+    "SELECT count(*)::int AS n FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.telegram_id = $1",
+    [telegramId],
+  );
+  return rows[0].n;
 }
 
 export function createZone(tx: Tx, businessId: number, name: string) {

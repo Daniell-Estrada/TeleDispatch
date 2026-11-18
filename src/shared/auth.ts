@@ -46,6 +46,11 @@ export class AmbiguousMembershipError extends AuthorizationError {
     super("This Telegram user belongs to more than one business; multi-business is not supported");
   }
 }
+export class AlreadyRegisteredError extends Error {
+  constructor() {
+    super("This Telegram user already belongs to a business");
+  }
+}
 export class PermissionDeniedError extends AuthorizationError {
   constructor(action: Action) {
     super(`Permission denied: ${action}`);

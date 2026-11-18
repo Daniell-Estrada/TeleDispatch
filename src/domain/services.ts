@@ -1,6 +1,8 @@
 import type { Pool } from "pg";
-import { withBusiness, type Tx } from "../db/tenant";
+import { z } from "zod";
+import { withBusiness, withTelegramId, type Tx } from "../db/tenant";
 import {
+  AlreadyRegisteredError,
   assertCan,
   NotFoundError,
   PermissionDeniedError,
@@ -11,16 +13,57 @@ import {
   type StaffActor,
 } from "../shared/auth";
 import * as repo from "./repositories";
-import type { NewOrder, OrderState } from "./repositories";
+import type { BusinessChanges, NewOrder, OrderState } from "./repositories";
+
+const text = z.string().trim().min(1).max(200);
+const newBusinessSchema = z.object({ name: text, address: text, contact: text });
+const businessChangesSchema = z.object({
+  name: text.optional(),
+  address: text.optional(),
+  phone: text.optional(),
+  hours: z.record(z.string(), z.unknown()).optional(),
+  orderCutoffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM").optional(),
+  customerStatusEnabled: z.boolean().optional(),
+});
+
+/** Creates a business and its first admin membership for the Telegram user, in one transaction. */
+export async function createBusiness(
+  pool: Pool,
+  telegramId: number,
+  input: { name: string; address: string; contact: string },
+) {
+  const data = newBusinessSchema.parse(input);
+  return withTelegramId(pool, telegramId, async (tx) => {
+    await tx.query("SELECT pg_advisory_xact_lock($1)", [telegramId]);
+    if ((await repo.countMembershipsByTelegram(tx, telegramId)) > 0) throw new AlreadyRegisteredError();
+    const business = await repo.createBusiness(tx, { name: data.name, address: data.address, phone: data.contact });
+    const membership = await repo.addMembership(tx, business.id, telegramId, "admin");
+    return { business, membership: membership! };
+  });
+}
+
+export async function getBusiness(pool: Pool, actor: Actor) {
+  const staff = requireStaff(actor, "configure");
+  return withBusiness(pool, staff.businessId, async (tx) => {
+    const business = await repo.getBusiness(tx, staff.businessId);
+    if (!business) throw new NotFoundError("Business");
+    return business;
+  });
+}
 
 async function ownDriverId(tx: Tx, actor: StaffActor): Promise<number | null> {
   const driver = await repo.getDriverByMembership(tx, actor.businessId, actor.membershipId);
   return driver?.id ?? null;
 }
 
-export async function updateBusiness(pool: Pool, actor: Actor, changes: { name?: string; address?: string; phone?: string }) {
+export async function updateBusiness(pool: Pool, actor: Actor, changes: BusinessChanges) {
   const staff = requireStaff(actor, "configure");
-  return withBusiness(pool, staff.businessId, (tx) => repo.updateBusiness(tx, staff.businessId, changes));
+  const data = businessChangesSchema.parse(changes);
+  return withBusiness(pool, staff.businessId, async (tx) => {
+    const business = await repo.updateBusiness(tx, staff.businessId, data);
+    if (!business) throw new NotFoundError("Business");
+    return business;
+  });
 }
 
 export async function createZone(pool: Pool, actor: Actor, name: string) {
