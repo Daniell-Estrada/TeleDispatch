@@ -1,6 +1,6 @@
 # 03 - Modelo de datos
 
-Fuente: `db/migrations/0001` a `0006` (archivos `.up.sql`). Motor: PostgreSQL. Todas las claves primarias son `bigint GENERATED ALWAYS AS IDENTITY`.
+Fuente: `db/migrations/0001` a `0007` (archivos `.up.sql`). Motor: PostgreSQL. Todas las claves primarias son `bigint GENERATED ALWAYS AS IDENTITY`.
 
 ## 1. Tipos enumerados (0001)
 
@@ -94,5 +94,6 @@ Un evento de nota o de confirmación del cliente tiene `to_state` nulo y no camb
 | 0004_driver_single_business | Trigger de un solo negocio por domiciliario. |
 | 0005_customer_phone_identity | `customers.telegram_id` admite nulo; índice único (business_id, phone). |
 | 0006_order_confirmation_code | `orders.confirmation_code`, su índice único y `order_events.actor_user_id` admite nulo. |
+| 0007_telegram_id_used_elsewhere | Funciones `telegram_id_used_elsewhere` y `telegram_id_business_count` (`SECURITY DEFINER`) que detectan si un id de Telegram ya pertenece a otro negocio, como cliente o como personal. |
 
 Cada migración tiene su par `.down.sql`.

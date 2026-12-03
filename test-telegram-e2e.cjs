@@ -3,7 +3,11 @@ const fs = require('fs');
 const path = require('path');
 const { remote } = require('webdriverio');
 
-const UDID = process.env.TELEGRAM_E2E_DEVICE || 'R5CX93JV0YA';
+const UDID = process.env.TELEGRAM_E2E_DEVICE;
+if (!UDID) {
+  console.error('Define TELEGRAM_E2E_DEVICE con el serial del dispositivo (adb devices).');
+  process.exit(1);
+}
 const APP_PACKAGE = 'org.telegram.messenger';
 const EVIDENCE_DIR = path.join(
   __dirname,

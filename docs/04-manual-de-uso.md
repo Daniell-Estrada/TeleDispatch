@@ -60,6 +60,6 @@ recibido → en preparación → listo para recoger → asignado → en camino �
 
 Los nombres en la Mini App: Recibido, En preparación, Listo para recoger, Asignado, En camino, Entregado, Cancelado.
 
-## Pendiente de verificación
+## Verificación en dispositivo
 
-Probado en Telegram real con dos cuentas (administrador en teléfono y domiciliario/cliente en tablet): alta del negocio, zonas y tarifas, `/neworder` completo, `/dispatch` (avanzar, cancelar y asignar), `/reports` y `/cancel`. Los flujos de domiciliario (`/deliveries`, novedades), cliente (`/confirm`, `/status`, avisos automáticos) y la notificación de asignación se verificaron en la Mini App con dos dispositivos físicos. Los casos manuales PM-01 a PM-06 del documento 05 están ejecutados.
+Probado en Telegram real con dos cuentas (administrador en teléfono y domiciliario/cliente en tablet): alta del negocio, zonas y tarifas, `/neworder` completo, `/dispatch` (avanzar, cancelar y asignar), `/reports` y `/cancel`. Los flujos de domiciliario (`/deliveries`, novedades), cliente (`/confirm`, `/status`, avisos automáticos) y la notificación de asignación se verificaron en la Mini App con dos dispositivos físicos. Los casos manuales PM-01 a PM-07 del documento 05 están ejecutados.

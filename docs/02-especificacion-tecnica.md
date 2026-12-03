@@ -10,7 +10,7 @@ Telegram  ->  src/bot (grammY)  ->  src/domain (servicios + repositorios)  ->  P
                                   src/shared (roles, errores, config)      src/db (pool, tenant, migraciones)
 ```
 
-- La interfaz es solo Telegram: comandos, botones en línea, formularios por mensajes de texto y notificaciones.
+- La interfaz es solo Telegram: comandos, botones en línea, formularios por mensajes de texto, notificaciones y una Mini App por rol servida por el mismo proceso (`src/web`).
 - El backend (`src/domain`) valida, autoriza y persiste. La interfaz no decide permisos.
 - PostgreSQL garantiza el aislamiento entre negocios mediante seguridad a nivel de fila (RLS).
 
@@ -19,7 +19,7 @@ Telegram  ->  src/bot (grammY)  ->  src/domain (servicios + repositorios)  ->  P
 | Ruta | Responsabilidad |
 | --- | --- |
 | `src/main.ts` | Valida la configuración (`BOT_TOKEN`, `DATABASE_URL`, `TELEGRAM_API_ROOT`, `WEBAPP_URL` y `PORT` opcionales) con zod y termina con código 1 si falta algo obligatorio; comprueba la base y el token (`getMe`), publica el menú de comandos y el perfil del bot (`src/bot/profile.ts`: descripción larga y corta, botón de menú por defecto de comandos), levanta el servidor de la Mini App si hay `WEBAPP_URL` y arranca el long polling. |
-| `src/web/server.ts` | Servidor HTTP (`Bun.serve`, puerto `PORT`) en el mismo proceso del bot: sirve la Mini App (`src/web/public/index.html`) y `POST /api/me`, que devuelve nombre, rol y negocio del usuario; 401 si la sesión es inválida, 403 si no pertenece a ningún negocio. |
+| `src/web/server.ts` | Servidor HTTP (`Bun.serve`, puerto `PORT`) en el mismo proceso del bot: sirve la Mini App (`src/web/public/index.html`) y las rutas `POST /api/*` de la Mini App (`src/web/api.ts`), que llaman a los mismos servicios de dominio que el bot; 401 si la sesión es inválida y deduplicación por `X-Request-Id` durante dos minutos. |
 | `src/web/init-data.ts` | Valida el `initData` de la Mini App (cabecera `Authorization: tma <initData>`) con HMAC-SHA256 derivado de `BOT_TOKEN`, según la documentación de Telegram, y rechaza sesiones de más de 24 horas. |
 | `src/shared/auth.ts` | Roles, acciones, matriz de permisos (`can`, `assertCan`, `requireStaff`, `requireCustomer`) y errores tipados. |
 | `src/domain/auth.ts` | Resuelve un usuario de Telegram a un actor (personal o cliente); rechaza ausencia o ambigüedad. |
@@ -58,13 +58,13 @@ Las pruebas borran el esquema `public` (`DROP SCHEMA`). `bun test` carga `.env.t
 
 ## 7. Limitaciones y lo que no está probado (declaración honesta)
 
-- **`bun run start` inicia el bot** (long polling) y se ejecutó contra Telegram real con una sola cuenta de administrador. Quedan sin verificar en Telegram real los flujos de domiciliario y cliente, que requieren otra cuenta.
-- **Los manejadores de `src/bot` tienen pruebas automáticas** (`test/bot`) con un cliente simulado contra PostgreSQL real: formularios, botones, avisos al cliente, límite de intentos de código, caída de la base de datos y doble toque. Lo que ve el usuario en un teléfono se verificó a mano solo en los flujos de administrador.
+- **Verificación en dispositivo:** `bun run start` se ejecutó contra Telegram real en Android. Los flujos de administrador, empleado, domiciliario y cliente se verificaron en el chat y en la Mini App (casos PM-01 a PM-07 del documento 05).
+- **Pruebas automáticas:** 249 pruebas en 22 archivos, 0 fallos (ejecución del 2026-12-03). Los manejadores de `src/bot` se prueban con un cliente simulado contra PostgreSQL real (`test/bot`), y las rutas de la Mini App en `test/web`.
 - **Umbrales sin decisión de la SPEC:** el límite de 10 códigos incorrectos en 10 minutos (`src/bot/customer.ts`), el máximo de 20 pedidos listados en reportes y la hora límite de pedidos, que se guarda pero no se aplica.
-- Los estados de formularios en memoria (`Map` por usuario) se pierden si el proceso se reinicia.
-- La Mini App solo identifica al usuario y muestra su rol; las pantallas de pedidos, despacho, zonas, personal y reportes siguen en el chat. Se verificó en un teléfono real con una cuenta de administrador.
+- Los estados de formularios del chat (`Map` por usuario) viven en memoria y se pierden si el proceso se reinicia.
+- La Mini App necesita una URL HTTPS pública (`WEBAPP_URL`); en desarrollo se usa un túnel.
 - El botón "Abrir panel" de un chat se actualiza cuando el usuario usa `/help` o `/start`; un cambio de rol no lo actualiza hasta entonces.
-- La notificación al domiciliario tras el commit no es transaccional (ver arriba).
-- La novedad del domiciliario no vuelve a comprobar la propiedad del pedido dentro de la misma transacción (registrado en el ledger, todo 10).
-- Las pruebas comparten una base de datos y llaman a `resetDatabase`, por lo que dependen de que bun ejecute los archivos de forma secuencial (riesgo residual del todo 13).
+- La notificación al domiciliario se envía después del commit y no es transaccional: si Telegram no la entrega, la asignación se mantiene y el bot pide avisar directamente.
+- La novedad del domiciliario no vuelve a comprobar la propiedad del pedido dentro de la misma transacción.
+- Las pruebas comparten una base de datos y llaman a `resetDatabase`, por lo que dependen de que bun ejecute los archivos de forma secuencial.
 - No hay pruebas de carga ni de concurrencia más allá de la creación simultánea de negocios (`test/business/business.test.ts`).
