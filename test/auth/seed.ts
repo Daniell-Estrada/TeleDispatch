@@ -1,15 +1,19 @@
 import type { Pool } from "pg";
 import { createPool } from "../../src/db";
 import { migrateUp } from "../../src/db/migrate";
+import { assertTestDatabase } from "../helpers/safety";
 import type { CustomerActor, StaffActor } from "../../src/shared/auth";
 
 export function testPool(): Pool {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL must point to a real PostgreSQL for auth tests");
+  assertTestDatabase(url);
   return createPool(url);
 }
 
 export async function resetDatabase(pool: Pool): Promise<void> {
+  const { rows } = await pool.query<{ name: string }>("SELECT current_database() AS name");
+  assertTestDatabase(`postgres://localhost/${rows[0]!.name}`);
   await pool.query("DROP SCHEMA public CASCADE");
   await pool.query("CREATE SCHEMA public");
   await migrateUp(pool);

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Pool } from "pg";
 import { createPool } from "../../src/db";
 import { migrateDown, migrateUp } from "../../src/db/migrate";
+import { assertTestDatabase } from "../helpers/safety";
 
 const EXPECTED_TABLES = [
   "businesses", "users", "memberships", "zones", "rate_rules",
@@ -10,6 +11,7 @@ const EXPECTED_TABLES = [
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL must point to a real PostgreSQL for db tests");
+assertTestDatabase(databaseUrl);
 
 let pool: Pool;
 

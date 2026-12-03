@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -35,7 +36,13 @@ function startStub(getMeOk: boolean): Stub {
 
 function spawnMain(env: Record<string, string>) {
   return Bun.spawn(["bun", "run", entry], {
-    env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env },
+    cwd: tmpdir(),
+    env: {
+      PATH: process.env.PATH ?? "",
+      HOME: process.env.HOME ?? "",
+      BOT_TOKEN: env.BOT_TOKEN ?? "",
+      ...env,
+    },
     stdout: "pipe",
     stderr: "pipe",
   });

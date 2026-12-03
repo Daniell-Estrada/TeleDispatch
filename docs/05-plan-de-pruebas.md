@@ -2,7 +2,7 @@
 
 ## 1. Alcance y estado real
 
-- Las pruebas automatizadas usan `bun test` contra una instancia real de PostgreSQL (sin simular la base de datos en las pruebas de aislamiento). Resultado más reciente (`bun test`, ejecución secuencial): ver el conteo al final de este documento; el ledger del todo 13 registró 181 pruebas antes de agregar las de `test/bot`.
+- Las pruebas automatizadas usan `bun test` contra una instancia real de PostgreSQL (sin simular la base de datos en las pruebas de aislamiento). Borran y recrean el esquema, así que `DATABASE_URL` en `.env.test` debe apuntar a una base propia terminada en `_test` (por ejemplo `domiciliarios_test`); si no, las pruebas abortan antes de borrar nada. Resultado más reciente (`bun test`, ejecución secuencial): ver el conteo al final de este documento; el ledger del todo 13 registró 181 pruebas antes de agregar las de `test/bot`.
 - Las pruebas ejercen la **capa de servicios y repositorios**. Los manejadores grammY de `src/bot` se prueban en `test/bot` con un cliente simulado y **solo los flujos de administrador se ejecutaron contra Telegram real** (una cuenta); la notificación al domiciliario se verifica con un envío simulado en las pruebas de despacho, no con Telegram.
 - Los casos manuales de la sección 4 están **pendientes**: no se han ejecutado.
 - Cada criterio de aceptación CA-NN del documento 01 aparece abajo con al menos un archivo y un nombre de prueba reales. Se verificaron con un cruce automático (ver evidencia del todo 14).
@@ -82,3 +82,6 @@
 | PM-04 | `/deliveries` marca en camino, entregado y reporta una novedad | Pendiente |
 | PM-05 | `/confirm` y `/status` con el código recibido, con la bandera encendida y apagada | Pendiente |
 | PM-06 | `/reports` con filtros y rango de fechas | Pendiente |
+| PM-07 | El botón "Abrir panel" abre la Mini App y muestra el rol de una cuenta de administrador | Verificado en teléfono real (2026-12-03) |
+
+Resultado más reciente de `bun test` (2026-12-03): 236 pruebas, 0 fallos, en 21 archivos.
