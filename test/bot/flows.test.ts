@@ -48,7 +48,7 @@ describe("zones flow", () => {
     await say(admin, "4500");
     expect(last(admin)).toContain("condiciones");
     await say(admin, "solo de día");
-    expect(last(admin)).toContain("Norte - activa, tarifa 4500 (solo de día)");
+    expect(last(admin)).toContain("Norte - activa, tarifa $4.500 (solo de día)");
     await tap(admin, "Desactivar Norte");
     expect(last(admin)).toContain("Norte - inactiva");
     const zone = await rows("SELECT z.name, z.active, r.fee::int AS fee, r.conditions FROM zones z JOIN rate_rules r ON r.zone_id = z.id WHERE z.business_id = $1 AND z.name = 'Norte'", [a.businessId]);
@@ -121,7 +121,7 @@ describe("order registration flow", () => {
     const from = a.employee.telegramId;
     const h = botHarness(pool);
     await fillForm(h, from, "3105550001");
-    expect(h.to(from).some((message) => message.text.includes("tarifa de domicilio es 3000"))).toBe(true);
+    expect(h.to(from).some((message) => message.text.includes("tarifa de domicilio es $3.000"))).toBe(true);
     await h.say(from, "-");
     await h.say(from, "efectivo");
     expect(h.last(from)).toContain("Resumen del pedido");
@@ -215,8 +215,8 @@ describe("dispatch flow", () => {
     await h.tap(admin, "Cancelar");
     expect(h.last(admin)).toContain("No se hizo ningún cambio");
     await h.tap(admin, "Cancelar pedido");
-    expect(h.last(admin)).toContain("¿Seguro");
-    await h.tap(admin, "No");
+    expect(h.last(admin)).toContain("¿Cancelar el pedido");
+    await h.tap(admin, "Conservar");
     expect(h.last(admin)).toContain("No se hizo ningún cambio");
     expect(await orderState(a.orderId)).toMatchObject({ state: "ready_for_pickup", driver_id: null });
     expect(await eventCount(a.orderId)).toBe(events);
@@ -229,7 +229,7 @@ describe("dispatch flow", () => {
     const h = botHarness(pool);
     await h.say(admin, "/dispatch");
     await h.tap(admin, "Cancelar pedido");
-    await h.tap(admin, "Sí, cancelar");
+    await h.tap(admin, "Cancelar pedido");
     expect(h.last(admin)).toContain("cancelado");
     expect((await orderState(a.orderId)).state).toBe("cancelled");
   });
@@ -378,5 +378,83 @@ describe("reports flow", () => {
     await h.tap(a.admin.telegramId, "Rango de fechas");
     await h.say(a.admin.telegramId, "ayer hoy");
     expect(h.last(a.admin.telegramId)).toContain("Fecha no válida");
+  });
+});
+
+describe("input recovery and help", () => {
+  test("a command discards stale pending input and /cancel reports it", async () => {
+    const a = await tenant();
+    const h = botHarness(pool);
+    const admin = a.admin.telegramId;
+    await h.say(admin, "/business");
+    await h.tap(admin, "Nombre");
+    await h.say(admin, "/neworder");
+    await h.say(admin, "Pedro");
+    expect(h.last(admin)).toContain("teléfono del cliente");
+    await h.say(admin, "/cancel");
+    expect(h.last(admin)).toContain("Pedido cancelado");
+    await h.say(admin, "/cancel");
+    expect(h.last(admin)).toContain("No hay nada que cancelar");
+  });
+
+  test("invalid text keeps the flow waiting for a retry", async () => {
+    const a = await tenant();
+    const h = botHarness(pool);
+    const admin = a.admin.telegramId;
+    await h.say(admin, "/business");
+    await h.tap(admin, "Hora límite");
+    await h.say(admin, "99:99");
+    expect(h.last(admin)).toContain("Inténtalo de nuevo");
+    await h.say(admin, "18:30");
+    expect(h.last(admin)).toContain("18:30");
+  });
+
+  test("/help is role aware and strangers get a pointer instead of a bare error", async () => {
+    const a = await tenant();
+    const h = botHarness(pool);
+    await h.say(a.driver.telegramId, "/help");
+    expect(h.last(a.driver.telegramId)).toContain("/deliveries");
+    expect(h.last(a.driver.telegramId)).not.toContain("/zones");
+    await h.say(9_999_001, "/zones");
+    expect(h.last(9_999_001)).toContain("/confirm");
+    await h.say(9_999_001, "/confirm");
+    expect(h.last(9_999_001)).toContain("código");
+  });
+});
+
+describe("review fixes", () => {
+  test("fee with thousands separator is read as thousands and /cancel after the fee keeps it", async () => {
+    const a = await tenant();
+    const h = botHarness(pool);
+    const admin = a.admin.telegramId;
+    await h.say(admin, "/zones");
+    await h.tap(admin, "Tarifa Centro");
+    await h.say(admin, "$30.000");
+    await h.say(admin, "/cancel");
+    expect(h.last(admin)).toContain("tarifa quedó guardada");
+    const fee = await rows("SELECT r.fee::int AS fee FROM zones z JOIN rate_rules r ON r.zone_id = z.id WHERE z.id = $1", [a.zoneId]);
+    expect(fee).toEqual([{ fee: 30000 }]);
+  });
+
+  test("a missing order does not re-arm the novelty prompt", async () => {
+    const a = await tenant();
+    const h = botHarness(pool);
+    const driver = a.driver.telegramId;
+    await h.press(driver, "driver:note:999999");
+    await h.say(driver, "se rompió");
+    expect(h.last(driver)).not.toContain("Inténtalo de nuevo");
+    await h.say(driver, "otra vez");
+    expect(h.to(driver).filter((m) => m.text.includes("No se encontró")).length).toBe(1);
+  });
+});
+
+describe("guidance copy", () => {
+  test("the order form shows progress and a role mismatch points to /help", async () => {
+    const a = await tenant();
+    const h = botHarness(pool);
+    await h.say(a.employee.telegramId, "/neworder");
+    expect(h.last(a.employee.telegramId)).toContain("Paso 1 de 7");
+    await h.say(a.employee.telegramId, "/zones");
+    expect(h.last(a.employee.telegramId)).toContain("Usa /help");
   });
 });

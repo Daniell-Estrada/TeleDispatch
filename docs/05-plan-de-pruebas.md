@@ -2,8 +2,8 @@
 
 ## 1. Alcance y estado real
 
-- Las pruebas automatizadas usan `bun test` contra una instancia real de PostgreSQL (sin simular la base de datos en las pruebas de aislamiento). Resultado registrado en el ledger para el todo 13: 181 pruebas pasan, 0 fallan.
-- Las pruebas ejercen la **capa de servicios y repositorios**. Los manejadores grammY de `src/bot` **no tienen pruebas automatizadas y no se ejecutaron contra Telegram real**; la notificación al domiciliario se verifica con un envío simulado en las pruebas de despacho, no con Telegram.
+- Las pruebas automatizadas usan `bun test` contra una instancia real de PostgreSQL (sin simular la base de datos en las pruebas de aislamiento). Resultado más reciente (`bun test`, ejecución secuencial): ver el conteo al final de este documento; el ledger del todo 13 registró 181 pruebas antes de agregar las de `test/bot`.
+- Las pruebas ejercen la **capa de servicios y repositorios**. Los manejadores grammY de `src/bot` se prueban en `test/bot` con un cliente simulado y **solo los flujos de administrador se ejecutaron contra Telegram real** (una cuenta); la notificación al domiciliario se verifica con un envío simulado en las pruebas de despacho, no con Telegram.
 - Los casos manuales de la sección 4 están **pendientes**: no se han ejecutado.
 - Cada criterio de aceptación CA-NN del documento 01 aparece abajo con al menos un archivo y un nombre de prueba reales. Se verificaron con un cruce automático (ver evidencia del todo 14).
 
@@ -69,7 +69,7 @@
 ## 3. Cobertura declarada y huecos
 
 - Reglas sin prueba automatizada propia: RN-14 (cancelar el formulario no guarda nada; solo se razona por diseño, no existe API de guardado parcial) y el aviso de que `sendMessage` falle tras el commit.
-- Los criterios CA-01 a CA-33 se prueban en la capa de servicios. Ninguno se probó a través de un manejador grammY.
+- Los criterios CA-01 a CA-33 se prueban en la capa de servicios. Los flujos de bot (zonas, personal, `/neworder`, `/dispatch`, `/deliveries`, `/confirm`, `/status`, `/reports`) se repiten a través de los manejadores en `test/bot/flows.test.ts`; el comportamiento nuevo (avisos al cliente, límite de intentos, horario en texto, caída de la base, doble toque) está en `test/bot/extras.test.ts` y `test/bot/hours.test.ts`.
 - Las pruebas dependen de ejecutarse secuencialmente sobre una base compartida.
 
 ## 4. Casos manuales pendientes (no ejecutados)

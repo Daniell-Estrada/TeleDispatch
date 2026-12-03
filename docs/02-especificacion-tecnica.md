@@ -18,7 +18,7 @@ Telegram  ->  src/bot (grammY)  ->  src/domain (servicios + repositorios)  ->  P
 
 | Ruta | Responsabilidad |
 | --- | --- |
-| `src/main.ts` | Valida la configuración (`BOT_TOKEN`, `DATABASE_URL`) con zod y termina con código 1 si falta. |
+| `src/main.ts` | Valida la configuración (`BOT_TOKEN`, `DATABASE_URL`, `TELEGRAM_API_ROOT` opcional) con zod y termina con código 1 si falta; comprueba la base y el token (`getMe`), publica el menú de comandos y arranca el long polling. |
 | `src/shared/auth.ts` | Roles, acciones, matriz de permisos (`can`, `assertCan`, `requireStaff`, `requireCustomer`) y errores tipados. |
 | `src/domain/auth.ts` | Resuelve un usuario de Telegram a un actor (personal o cliente); rechaza ausencia o ambigüedad. |
 | `src/domain/order-state.ts` | Tabla de transiciones permitidas. |
@@ -26,7 +26,7 @@ Telegram  ->  src/bot (grammY)  ->  src/domain (servicios + repositorios)  ->  P
 | `src/domain/services.ts` | Casos de uso; cada servicio comprueba permisos antes de operar. |
 | `src/db/tenant.ts` | Ejecuta cada solicitud en una transacción con `app.business_id` y rol `teledispatch_app` (sin bypass de RLS). |
 | `src/db/migrate.ts`, `migrate-cli.ts` | Migraciones `up` y `down` desde `db/migrations`. |
-| `src/bot/*.ts` | Manejadores grammY por módulo: `business`, `zones`, `staff`, `orders`, `dispatch`, `driver`, `customer`, `reports`; `auth.ts` resuelve el actor por solicitud. |
+| `src/bot/*.ts` | Manejadores grammY por módulo: `business`, `zones`, `staff`, `orders`, `dispatch`, `driver`, `customer`, `reports`; `auth.ts` resuelve el actor por solicitud; `session.ts` descarta la entrada pendiente al recibir un comando y atiende `/cancel`; `notify.ts` avisa al cliente de los cambios de estado cuando el negocio lo activó; `hours.ts` convierte el horario escrito en texto al formato guardado. |
 
 ## 3. Servicios y reglas técnicas
 
@@ -52,8 +52,9 @@ Variables: `BOT_TOKEN`, `DATABASE_URL` (ver `.env.example`). Comandos de `packag
 
 ## 7. Limitaciones y lo que no está probado (declaración honesta)
 
-- **`bun run start` no inicia el bot.** `src/main.ts` solo valida la configuración e imprime "configuration OK (bot not started)". La función `createBot` en `src/bot/index.ts` registra todos los manejadores, pero ningún punto de entrada la ejecuta todavía.
-- **Los manejadores grammY de `src/bot` no tienen pruebas automatizadas y no se ejecutaron contra Telegram real.** Las pruebas cubren la capa de servicios y repositorios contra PostgreSQL real. Lo que ve el usuario en Telegram (mensajes, botones, flujo de formularios) solo se verificó por lectura de código y por el chequeo de tipos.
+- **`bun run start` inicia el bot** (long polling) y se ejecutó contra Telegram real con una sola cuenta de administrador. Quedan sin verificar en Telegram real los flujos de domiciliario y cliente, que requieren otra cuenta.
+- **Los manejadores de `src/bot` tienen pruebas automáticas** (`test/bot`) con un cliente simulado contra PostgreSQL real: formularios, botones, avisos al cliente, límite de intentos de código, caída de la base de datos y doble toque. Lo que ve el usuario en un teléfono se verificó a mano solo en los flujos de administrador.
+- **Umbrales sin decisión de la SPEC:** el límite de 10 códigos incorrectos en 10 minutos (`src/bot/customer.ts`), el máximo de 20 pedidos listados en reportes y la hora límite de pedidos, que se guarda pero no se aplica.
 - Los estados de formularios en memoria (`Map` por usuario) se pierden si el proceso se reinicia.
 - La notificación al domiciliario tras el commit no es transaccional (ver arriba).
 - La novedad del domiciliario no vuelve a comprobar la propiedad del pedido dentro de la misma transacción (registrado en el ledger, todo 10).

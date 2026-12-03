@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import * as service from "../domain/services";
 import type { AuthContext } from "./auth";
 import { guarded } from "./business";
+import { money, trackInput } from "./session";
 
 type Pending =
   | { kind: "create" }
@@ -14,8 +15,14 @@ type ZoneListing = Awaited<ReturnType<typeof service.listZones>>;
 
 const NO_CONDITIONS = "-";
 
+/** Accepts "3000", "$3.000" or "3,000"; a dot or comma followed by exactly three digits is a thousands separator. */
+function parseFee(input: string): number {
+  const text = input.replace(/[$\s]/g, "").replace(/(?<=\d)[.,](?=\d{3}(\D|$))/g, "");
+  return Number(text);
+}
+
 function describe(zone: ZoneListing[number]): string {
-  const fee = zone.fee === null ? "sin tarifa" : `tarifa ${zone.fee}`;
+  const fee = zone.fee === null ? "sin tarifa" : `tarifa ${money(zone.fee)}`;
   const conditions = zone.conditions === null ? "" : ` (${zone.conditions})`;
   return `${zone.name} - ${zone.active ? "activa" : "inactiva"}, ${fee}${conditions}`;
 }
@@ -26,7 +33,8 @@ function zonesKeyboard(zones: ZoneListing): InlineKeyboard {
     keyboard
       .text(`Renombrar ${zone.name}`, `zone:rename:${zone.id}`)
       .text(`Tarifa ${zone.name}`, `zone:fee:${zone.id}`)
-      .text(zone.active ? `Desactivar ${zone.name}` : `Activar ${zone.name}`, `zone:toggle:${zone.id}`)
+      .row()
+      .text(`${zone.active ? "Desactivar" : "Activar"} ${zone.name}`, `zone:toggle:${zone.id}`)
       .row();
   }
   return keyboard.text("Nueva zona", "zone:new");
@@ -35,10 +43,15 @@ function zonesKeyboard(zones: ZoneListing): InlineKeyboard {
 export function registerZonesFlow(bot: Bot, pool: Pool): void {
   const pending = new Map<number, Pending>();
   const actorOf = (ctx: Context) => (ctx as unknown as AuthContext).actor;
+  trackInput(bot, "zones", (id) => pending.get(id)?.kind !== "conditions" && pending.delete(id));
+  trackInput(bot, "zone-conditions", (id) => pending.get(id)?.kind === "conditions" && pending.delete(id));
 
   const show = async (ctx: Context) => {
     const zones = await service.listZones(pool, actorOf(ctx));
-    const body = zones.length === 0 ? "Aún no hay zonas." : zones.map(describe).join("\n");
+    const body =
+      zones.length === 0
+        ? "Aún no hay zonas. Crea la primera con «Nueva zona»."
+        : zones.map(describe).join("\n");
     await ctx.reply(`Zonas de cobertura:\n${body}`, { reply_markup: zonesKeyboard(zones) });
   };
 
@@ -50,7 +63,7 @@ export function registerZonesFlow(bot: Bot, pool: Pool): void {
   bot.callbackQuery("zone:new", async (ctx) => {
     await ctx.answerCallbackQuery();
     pending.set(ctx.from.id, { kind: "create" });
-    await ctx.reply("Envía el nombre de la nueva zona (barrio o sector).");
+    await ctx.reply("Envía el nombre de la nueva zona (barrio o sector). /cancel para volver.");
   });
 
   bot.callbackQuery(/^zone:rename:(\d+)$/, async (ctx) => {
@@ -90,10 +103,10 @@ export function registerZonesFlow(bot: Bot, pool: Pool): void {
           await service.renameZone(pool, actorOf(ctx), state.zoneId, input);
           break;
         case "fee": {
-          const fee = Number(input);
+          const fee = parseFee(input);
           await service.setZoneFee(pool, actorOf(ctx), state.zoneId, fee);
           pending.set(ctx.from.id, { kind: "conditions", zoneId: state.zoneId, fee });
-          await ctx.reply(`Envía las condiciones de la tarifa o "${NO_CONDITIONS}" si no hay.`);
+          await ctx.reply(`Envía las condiciones de la tarifa o "${NO_CONDITIONS}" si no hay. (/cancel para volver)`);
           return;
         }
         case "conditions":
@@ -107,6 +120,6 @@ export function registerZonesFlow(bot: Bot, pool: Pool): void {
           break;
       }
       await show(ctx);
-    });
+    }, () => pending.set(ctx.from.id, state));
   });
 }

@@ -293,6 +293,14 @@ export function findCustomerByTelegram(tx: Tx, businessId: number, telegramId: n
   );
 }
 
+export function getCustomer(tx: Tx, businessId: number, customerId: number) {
+  return one<CustomerRow>(
+    tx,
+    "SELECT id, business_id, telegram_id, name, phone FROM customers WHERE business_id = $1 AND id = $2",
+    [businessId, customerId],
+  );
+}
+
 export function findCustomerByPhone(tx: Tx, businessId: number, phone: string) {
   return one<CustomerRow>(
     tx,

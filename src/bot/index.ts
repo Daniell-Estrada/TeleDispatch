@@ -6,11 +6,21 @@ import { registerDispatchFlow } from "./dispatch";
 import { registerDriverFlow } from "./driver";
 import { registerOrdersFlow } from "./orders";
 import { registerReportsFlow } from "./reports";
+import { registerSession } from "./session";
 import { registerStaffFlow } from "./staff";
 import { registerZonesFlow } from "./zones";
 
 export function createBot(token: string, pool: Pool, apiRoot?: string): Bot {
   const bot = new Bot(token, apiRoot ? { client: { apiRoot } } : undefined);
+  bot.catch(async (error) => {
+    console.error("Error no controlado:", error.error);
+    try {
+      await error.ctx.reply("Ocurrió un error inesperado. Inténtalo de nuevo en un momento.");
+    } catch {
+      // the chat is unreachable; nothing else to do
+    }
+  });
+  registerSession(bot);
   registerCustomerFlow(bot, pool);
   registerBusinessFlow(bot, pool);
   registerZonesFlow(bot, pool);

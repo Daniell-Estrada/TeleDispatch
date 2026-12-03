@@ -4,6 +4,7 @@ import * as service from "../domain/services";
 import { requireStaff } from "../shared/auth";
 import type { AuthContext } from "./auth";
 import { guarded } from "./business";
+import { dropButtons, money, trackInput } from "./session";
 
 const TEXT_PROMPTS = {
   customerName: "¿Cuál es el nombre del cliente?",
@@ -19,11 +20,14 @@ type Step = TextField | "zone" | "confirm";
 
 const STEPS: Step[] = ["customerName", "customerPhone", "items", "address", "zone", "notes", "paymentMethod", "confirm"];
 const NO_NOTES = "-";
+const QUESTIONS: Step[] = STEPS.filter((step) => step !== "confirm");
+const progress = (step: Step) => `Paso ${QUESTIONS.indexOf(step) + 1} de ${QUESTIONS.length}. `;
 
 interface Form {
   step: Step;
   answers: Partial<Record<TextField, string>>;
   zone?: { id: number; name: string };
+  lastPrompt?: number;
 }
 
 const cancelKeyboard = () => new InlineKeyboard().text("Cancelar", "order:cancel");
@@ -31,8 +35,16 @@ const cancelKeyboard = () => new InlineKeyboard().text("Cancelar", "order:cancel
 export function registerOrdersFlow(bot: Bot, pool: Pool): void {
   const forms = new Map<number, Form>();
   const actorOf = (ctx: Context) => (ctx as unknown as AuthContext).actor;
+  trackInput(bot, "order", (id) => forms.delete(id));
 
   const prompt = async (ctx: Context, form: Form) => {
+    if (form.lastPrompt !== undefined && ctx.chat) {
+      await ctx.api.editMessageReplyMarkup(ctx.chat.id, form.lastPrompt).catch(() => undefined);
+      form.lastPrompt = undefined;
+    }
+    const remember = (sent: { message_id?: number }) => {
+      form.lastPrompt = sent.message_id;
+    };
     if (form.step === "zone") {
       const zones = await service.listActiveZones(pool, actorOf(ctx));
       if (zones.length === 0) {
@@ -42,7 +54,7 @@ export function registerOrdersFlow(bot: Bot, pool: Pool): void {
       }
       const keyboard = new InlineKeyboard();
       for (const zone of zones) keyboard.text(zone.name, `order:zone:${zone.id}`).row();
-      await ctx.reply("Elige la zona de entrega.", { reply_markup: keyboard.text("Cancelar", "order:cancel") });
+      remember(await ctx.reply(`${progress("zone")}Elige la zona de entrega.`, { reply_markup: keyboard.text("Cancelar", "order:cancel") }));
     } else if (form.step === "confirm") {
       const { customerName, customerPhone, items, address, notes, paymentMethod } = form.answers;
       const keyboard = new InlineKeyboard().text("Confirmar", "order:confirm").text("Cancelar", "order:cancel");
@@ -59,7 +71,7 @@ export function registerOrdersFlow(bot: Bot, pool: Pool): void {
         { reply_markup: keyboard },
       );
     } else {
-      await ctx.reply(TEXT_PROMPTS[form.step], { reply_markup: cancelKeyboard() });
+      remember(await ctx.reply(`${progress(form.step)}${TEXT_PROMPTS[form.step]}`, { reply_markup: cancelKeyboard() }));
     }
   };
 
@@ -76,13 +88,9 @@ export function registerOrdersFlow(bot: Bot, pool: Pool): void {
     }),
   );
 
-  bot.command("cancel", async (ctx, next) => {
-    if (!forms.delete(ctx.from!.id)) return next();
-    await ctx.reply("Pedido cancelado. No se guardó nada.");
-  });
-
   bot.callbackQuery("order:cancel", async (ctx) => {
     await ctx.answerCallbackQuery();
+    await dropButtons(ctx);
     forms.delete(ctx.from.id);
     await ctx.reply("Pedido cancelado. No se guardó nada.");
   });
@@ -98,9 +106,10 @@ export function registerOrdersFlow(bot: Bot, pool: Pool): void {
         await ctx.reply("Esa zona no tiene cobertura. Elige otra zona o cancela el pedido.");
         return;
       }
+      await dropButtons(ctx);
       const zones = await service.listActiveZones(pool, actorOf(ctx));
       form.zone = { id: zoneId, name: zones.find((zone) => zone.id === zoneId)?.name ?? String(zoneId) };
-      await ctx.reply(`Zona ${form.zone.name}: la tarifa de domicilio es ${coverage.fee}.`);
+      await ctx.reply(`Zona ${form.zone.name}: la tarifa de domicilio es ${money(coverage.fee)}.`);
       advance(form);
       await prompt(ctx, form);
     });
@@ -110,6 +119,7 @@ export function registerOrdersFlow(bot: Bot, pool: Pool): void {
     await ctx.answerCallbackQuery();
     const form = forms.get(ctx.from.id);
     if (form?.step !== "confirm") return;
+    await dropButtons(ctx);
     forms.delete(ctx.from.id);
     await guarded(ctx, async () => {
       const { customerName, customerPhone, items, address, notes, paymentMethod } = form.answers;
@@ -124,8 +134,8 @@ export function registerOrdersFlow(bot: Bot, pool: Pool): void {
       });
       const code = await service.getConfirmationCode(pool, actorOf(ctx), order.id);
       await ctx.reply(
-        `Pedido #${order.id} registrado en estado recibido. Tarifa de domicilio: ${order.fee}.\n` +
-          `Código para el cliente: ${code}. El cliente debe enviarlo al bot con /confirm ${code}.`,
+        `Pedido #${order.id} registrado en estado recibido. Tarifa de domicilio: ${money(order.fee)}.\n` +
+          `Código para el cliente: ${code}\nEl cliente debe enviarlo al bot con /confirm ${code}`,
       );
     });
   });

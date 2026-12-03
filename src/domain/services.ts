@@ -461,6 +461,19 @@ export async function linkCustomer(
   });
 }
 
+export async function getCustomerNotice(pool: Pool, actor: Actor, orderId: number) {
+  assertCan(actor, "read_orders");
+  return withBusiness(pool, actor.businessId, async (tx) => {
+    const order = await repo.getOrder(tx, actor.businessId, orderId);
+    if (!order) throw new NotFoundError("el pedido");
+    const [business, customer] = await Promise.all([
+      repo.getBusiness(tx, actor.businessId),
+      repo.getCustomer(tx, actor.businessId, order.customer_id),
+    ]);
+    return { enabled: business?.customer_status_enabled ?? false, telegramId: customer?.telegram_id ?? null };
+  });
+}
+
 export async function getOrderStatus(
   pool: Pool,
   actor: Actor,

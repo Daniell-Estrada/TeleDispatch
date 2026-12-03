@@ -1,4 +1,5 @@
 import { createBot } from "./bot/index";
+import { DEFAULT_COMMANDS } from "./bot/business";
 import { createPool } from "./db/index";
 import { configSchema } from "./shared/index";
 
@@ -36,6 +37,7 @@ const bot = createBot(config.BOT_TOKEN, pool, config.TELEGRAM_API_ROOT);
 try {
   const me = await bot.api.getMe();
   console.log(`Bot @${me.username} autenticado`);
+  await bot.api.setMyCommands(DEFAULT_COMMANDS).catch((error) => console.warn(`No se pudo publicar el menú de comandos: ${describe(error)}`));
 } catch (error) {
   await pool.end().catch(() => undefined);
   fail(`Token de Telegram invalido o Telegram inaccesible: ${describe(error)}`);

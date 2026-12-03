@@ -16,7 +16,9 @@ export function botHarness(pool: Pool) {
   const bot = createBot("123:test", pool);
   const sent: Sent[] = [];
   const unreachable = new Set<number>();
+  const calls: { method: string; payload: unknown }[] = [];
   bot.api.config.use(async (_prev, method, payload) => {
+    calls.push({ method, payload });
     if (method !== "sendMessage") return { ok: true, result: true } as never;
     const { chat_id, text, reply_markup } = payload as { chat_id: number; text: string; reply_markup?: unknown };
     if (unreachable.has(chat_id)) throw new Error("Forbidden: bot was blocked by the user");
@@ -66,5 +68,5 @@ export function botHarness(pool: Pool) {
 
   const tap = (chatId: number, label: string) => press(chatId, find(chatId, label));
 
-  return { bot, sent, unreachable, say, press, to, last, find, tap };
+  return { bot, sent, calls, unreachable, say, press, to, last, find, tap };
 }

@@ -4,6 +4,7 @@ import type { DriverListingRow } from "../domain/repositories";
 import * as service from "../domain/services";
 import type { AuthContext } from "./auth";
 import { guarded } from "./business";
+import { trackInput } from "./session";
 
 type LinkRole = "employee" | "driver";
 
@@ -41,6 +42,7 @@ const menuKeyboard = new InlineKeyboard()
 export function registerStaffFlow(bot: Bot, pool: Pool): void {
   const pending = new Map<number, LinkRole>();
   const actorOf = (ctx: Context) => (ctx as unknown as AuthContext).actor;
+  trackInput(bot, "staff", (id) => pending.delete(id));
 
   const showDrivers = async (ctx: Context) => {
     const drivers = await service.listDrivers(pool, actorOf(ctx));
@@ -60,7 +62,7 @@ export function registerStaffFlow(bot: Bot, pool: Pool): void {
     await ctx.answerCallbackQuery();
     const role = ctx.match[1] as LinkRole;
     pending.set(ctx.from.id, role);
-    await ctx.reply(`Envía el id numérico de Telegram del ${ROLE_LABELS[role]} que quieres vincular.`);
+    await ctx.reply(`Envía el id numérico de Telegram del ${ROLE_LABELS[role]} que quieres vincular (puedes verlo con @userinfobot). /cancel para volver.`);
   });
 
   bot.callbackQuery("staff:drivers", async (ctx) => {
@@ -83,10 +85,14 @@ export function registerStaffFlow(bot: Bot, pool: Pool): void {
     const role = pending.get(ctx.from.id);
     if (!role || ctx.message.text.startsWith("/")) return next();
     pending.delete(ctx.from.id);
-    await guarded(ctx, async () => {
-      await service.addMember(pool, actorOf(ctx), Number(ctx.message.text), role);
-      await ctx.reply(`Listo: el ${ROLE_LABELS[role]} quedó vinculado al negocio.`);
-      if (role === "driver") await showDrivers(ctx);
-    });
+    await guarded(
+      ctx,
+      async () => {
+        await service.addMember(pool, actorOf(ctx), Number(ctx.message.text.trim()), role);
+        await ctx.reply(`Listo: el ${ROLE_LABELS[role]} quedó vinculado al negocio.`);
+        if (role === "driver") await showDrivers(ctx);
+      },
+      () => pending.set(ctx.from.id, role),
+    );
   });
 }
