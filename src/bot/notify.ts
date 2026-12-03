@@ -21,7 +21,7 @@ export async function notifyCustomer(api: Api, pool: Pool, actor: Actor, orderId
   try {
     const notice = await service.getCustomerNotice(pool, actor, orderId);
     if (!notice.enabled || notice.telegramId === null) return;
-    await api.sendMessage(notice.telegramId, `Tu pedido #${orderId} ahora está ${CUSTOMER_LABELS[state]}.`);
+    await api.sendMessage(notice.telegramId, `Tu pedido (${notice.items}) ahora está ${CUSTOMER_LABELS[state]}.`);
   } catch {
     // the customer may have blocked the bot or never opened a chat: the staff flow must not fail
   }

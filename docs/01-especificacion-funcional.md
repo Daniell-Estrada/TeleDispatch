@@ -102,4 +102,4 @@ Cada criterio tiene un ID estable que se referencia en `docs/05-plan-de-pruebas.
 
 ## 6. Fuera de alcance
 
-Comisión por pedido, Mini App de Telegram, red compartida de domiciliarios entre negocios, integración con otras aplicaciones, procesamiento de pagos y funciones de equipo.
+Comisión por pedido, red compartida de domiciliarios entre negocios, integración con otras aplicaciones, procesamiento de pagos y funciones de equipo. La Mini App de Telegram está implementada como alternativa completa a los comandos: panel administrativo, registro y despacho de pedidos, entregas del domiciliario, y confirmación y estado del cliente.

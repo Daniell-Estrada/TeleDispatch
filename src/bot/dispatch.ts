@@ -45,7 +45,7 @@ export function registerDispatchFlow(
 
   const showOrder = async (ctx: Context, order: DispatchOrder) => {
     await ctx.reply(
-      `Pedido #${order.id} - ${STATE_LABELS[order.state]}\n${order.items}\n${order.address}`,
+      `${order.items} - ${STATE_LABELS[order.state]}\n${order.address}`,
       { reply_markup: orderKeyboard(order) },
     );
   };
@@ -68,7 +68,7 @@ export function registerDispatchFlow(
     await guarded(ctx, async () => {
       const order = await service.advanceOrder(pool, actorOf(ctx), Number(ctx.match[1]));
       await dropButtons(ctx);
-      await ctx.reply(`Pedido #${order.id} ahora está ${STATE_LABELS[order.state]}.`, { reply_markup: orderKeyboard(order) });
+      await ctx.reply(`${order.items}: ahora está ${STATE_LABELS[order.state]}.`, { reply_markup: orderKeyboard(order) });
       await notifyCustomer(ctx.api, pool, actorOf(ctx), order.id, order.state);
     });
   });
@@ -79,7 +79,7 @@ export function registerDispatchFlow(
     const keyboard = new InlineKeyboard()
       .text("Cancelar pedido", `dispatch:cancelok:${ctx.match[1]}`)
       .text("Conservar pedido", "dispatch:no");
-    await ctx.reply(`¿Cancelar el pedido #${ctx.match[1]}? Esta acción no se puede deshacer.`, { reply_markup: keyboard });
+    await ctx.reply("¿Cancelar este pedido? Esta acción no se puede deshacer.", { reply_markup: keyboard });
   });
 
   bot.callbackQuery(/^dispatch:cancelok:(\d+)$/, async (ctx) => {
@@ -87,7 +87,7 @@ export function registerDispatchFlow(
     await dropButtons(ctx);
     await guarded(ctx, async () => {
       const order = await service.cancelOrder(pool, actorOf(ctx), Number(ctx.match[1]), true);
-      await ctx.reply(`Pedido #${order.id} cancelado.`);
+      await ctx.reply(`Pedido cancelado: ${order.items}.`);
       await notifyCustomer(ctx.api, pool, actorOf(ctx), order.id, order.state);
     });
   });
@@ -104,7 +104,7 @@ export function registerDispatchFlow(
       for (const driver of drivers) {
         keyboard.text(`Domiciliario ${driver.telegram_id} (${driver.load} en camino)`, `dispatch:pick:${ctx.match[1]}:${driver.id}`).row();
       }
-      await ctx.reply(`Elige el domiciliario para el pedido #${ctx.match[1]}.`, { reply_markup: keyboard });
+      await ctx.reply("Elige el domiciliario para este pedido.", { reply_markup: keyboard });
     });
   });
 
@@ -115,7 +115,7 @@ export function registerDispatchFlow(
       const keyboard = new InlineKeyboard()
         .text("Confirmar", `dispatch:ok:${ctx.match[1]}:${ctx.match[2]}`)
         .text("Cancelar", "dispatch:no");
-      await ctx.reply(`¿Asignar el pedido #${ctx.match[1]} al domiciliario ${await driverLabel(ctx, ctx.match[2]!)}?`, {
+      await ctx.reply(`¿Asignar este pedido al domiciliario ${await driverLabel(ctx, ctx.match[2]!)}?`, {
         reply_markup: keyboard,
       });
     });
@@ -143,8 +143,8 @@ export function registerDispatchFlow(
       const who = await driverLabel(ctx, order.driver_id!);
       await ctx.reply(
         notified
-          ? `Pedido #${order.id} asignado al domiciliario ${who}. Se le notificó.`
-          : `Pedido #${order.id} asignado al domiciliario ${who}, pero no se pudo notificar al domiciliario. Avísale directamente.`,
+          ? `${order.items}: asignado al domiciliario ${who}. Se le notificó.`
+          : `${order.items}: asignado al domiciliario ${who}, pero no se pudo notificar al domiciliario. Avísale directamente.`,
       );
       await notifyCustomer(ctx.api, pool, actorOf(ctx), order.id, order.state);
     });

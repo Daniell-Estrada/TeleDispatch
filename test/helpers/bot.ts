@@ -12,8 +12,8 @@ interface InlineMarkup {
   inline_keyboard?: { text: string; callback_data?: string }[][];
 }
 
-export function botHarness(pool: Pool, webAppUrl?: string) {
-  const bot = createBot("123:test", pool, undefined, webAppUrl);
+export function botHarness(pool: Pool) {
+  const bot = createBot("123:test", pool);
   const sent: Sent[] = [];
   const unreachable = new Set<number>();
   const calls: { method: string; payload: unknown }[] = [];

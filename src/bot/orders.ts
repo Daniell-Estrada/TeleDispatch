@@ -134,7 +134,7 @@ export function registerOrdersFlow(bot: Bot, pool: Pool): void {
       });
       const code = await service.getConfirmationCode(pool, actorOf(ctx), order.id);
       await ctx.reply(
-        `Pedido #${order.id} registrado en estado recibido. Tarifa de domicilio: ${money(order.fee)}.\n` +
+        `Pedido registrado en estado recibido. Tarifa de domicilio: ${money(order.fee)}.\n` +
           `Código para el cliente: ${code}\nEl cliente debe enviarlo al bot con /confirm ${code}`,
       );
     });

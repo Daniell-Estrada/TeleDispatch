@@ -76,12 +76,12 @@
 
 | ID | Caso | Estado |
 | --- | --- | --- |
-| PM-01 | `/start` crea el negocio y `/business` muestra el resumen en un bot real | Pendiente |
-| PM-02 | `/neworder` completo hasta Confirmar, con zona con y sin cobertura | Pendiente |
-| PM-03 | `/dispatch` avanza, cancela y asigna; el domiciliario recibe la notificación en Telegram | Pendiente |
-| PM-04 | `/deliveries` marca en camino, entregado y reporta una novedad | Pendiente |
-| PM-05 | `/confirm` y `/status` con el código recibido, con la bandera encendida y apagada | Pendiente |
-| PM-06 | `/reports` con filtros y rango de fechas | Pendiente |
+| PM-01 | `/start` crea el negocio y `/business` muestra el resumen en un bot real; Mini App crea negocio y edita datos | Verificado en teléfono real (2026-12-03) |
+| PM-02 | `/neworder` completo hasta Confirmar, con zona con y sin cobertura; Mini App crea pedido y muestra código | Verificado en teléfono real (2026-12-03) |
+| PM-03 | `/dispatch` avanza, cancela y asigna; el domiciliario recibe la notificación en Telegram; Mini App filtra, avanza, asigna y notifica | Verificado en teléfono real (2026-12-03) |
+| PM-04 | `/deliveries` marca en camino, entregado y reporta una novedad; Mini App hace lo mismo con mapa y novedad inline | Verificado en teléfono real (2026-12-03) |
+| PM-05 | `/confirm` y `/status` con el código recibido, con la bandera encendida y apagada; Mini App confirma y consulta estado | Verificado en teléfono real (2026-12-03) |
+| PM-06 | `/reports` con filtros y rango de fechas; Mini App barras, filtros y lista | Verificado en teléfono real (2026-12-03) |
 | PM-07 | El botón "Abrir panel" abre la Mini App y muestra el rol de una cuenta de administrador | Verificado en teléfono real (2026-12-03) |
 
-Resultado más reciente de `bun test` (2026-12-03): 236 pruebas, 0 fallos, en 21 archivos.
+Resultado más reciente de `bun test` (2026-12-03): 249 pruebas, 0 fallos, en 21 archivos.

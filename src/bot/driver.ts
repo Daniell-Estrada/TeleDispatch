@@ -29,7 +29,7 @@ export function registerDriverFlow(bot: Bot, pool: Pool): void {
         return;
       }
       for (const order of orders) {
-        await ctx.reply(`Pedido #${order.id} - ${order.state === "assigned" ? "por recoger" : "en camino"}\n${order.items}\nDirección: ${order.address}`, { reply_markup: orderKeyboard(order) });
+        await ctx.reply(`${order.items} - ${order.state === "assigned" ? "por recoger" : "en camino"}\nDirección: ${order.address}`, { reply_markup: orderKeyboard(order) });
       }
     }),
   );
@@ -41,7 +41,7 @@ export function registerDriverFlow(bot: Bot, pool: Pool): void {
       const state = ctx.match[1] === "go" ? "on_the_way" : "delivered";
       const order = await service.updateDeliveryState(pool, actorOf(ctx), Number(ctx.match[2]), state);
       await ctx.reply(
-        state === "on_the_way" ? `Pedido #${order.id} en camino.` : `Pedido #${order.id} entregado. ¡Buen trabajo!`,
+        state === "on_the_way" ? `En camino: ${order.items}.` : `Entregado: ${order.items}. ¡Buen trabajo!`,
         state === "on_the_way" ? { reply_markup: orderKeyboard(order) } : undefined,
       );
       await notifyCustomer(ctx.api, pool, actorOf(ctx), order.id, order.state);
@@ -51,7 +51,7 @@ export function registerDriverFlow(bot: Bot, pool: Pool): void {
   bot.callbackQuery(/^driver:note:(\d+)$/, async (ctx) => {
     await ctx.answerCallbackQuery();
     novelties.set(ctx.from.id, Number(ctx.match[1]));
-    await ctx.reply(`Escribe la novedad del pedido #${ctx.match[1]} (/cancel para volver).`);
+    await ctx.reply("Escribe la novedad de este pedido (/cancel para volver).");
   });
 
   bot.on("message:text", async (ctx, next) => {
@@ -62,7 +62,7 @@ export function registerDriverFlow(bot: Bot, pool: Pool): void {
       ctx,
       async () => {
         await service.reportNovelty(pool, actorOf(ctx), orderId, ctx.message.text);
-        await ctx.reply(`Novedad registrada en el pedido #${orderId}.`);
+        await ctx.reply("Novedad registrada.");
       },
       () => novelties.set(ctx.from.id, orderId),
     );

@@ -395,7 +395,7 @@ export async function dispatchOrder(
   const driver = await withBusiness(pool, staff.businessId, async (tx) =>
     (await repo.listDrivers(tx, staff.businessId)).find((candidate) => candidate.id === driverId),
   );
-  await notify(driver!.telegram_id, `Se te asignó el pedido #${order.id}: ${order.items}. Dirección: ${order.address}.`);
+  await notify(driver!.telegram_id, `Se te asignó un pedido: ${order.items}. Dirección: ${order.address}.`);
   return order;
 }
 
@@ -470,7 +470,11 @@ export async function getCustomerNotice(pool: Pool, actor: Actor, orderId: numbe
       repo.getBusiness(tx, actor.businessId),
       repo.getCustomer(tx, actor.businessId, order.customer_id),
     ]);
-    return { enabled: business?.customer_status_enabled ?? false, telegramId: customer?.telegram_id ?? null };
+    return {
+      enabled: business?.customer_status_enabled ?? false,
+      telegramId: customer?.telegram_id ?? null,
+      items: order.items,
+    };
   });
 }
 

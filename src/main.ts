@@ -2,6 +2,7 @@ import { createBot } from "./bot/index";
 import { DEFAULT_COMMANDS } from "./bot/business";
 import { publishBotProfile } from "./bot/profile";
 import { createPool } from "./db/index";
+import { codeAttempts } from "./shared/attempts";
 import { configSchema } from "./shared/index";
 import { createWebServer } from "./web/server";
 
@@ -35,18 +36,21 @@ try {
   fail(`No se pudo conectar a la base de datos: ${describe(error)}`);
 }
 
-const bot = createBot(config.BOT_TOKEN, pool, config.TELEGRAM_API_ROOT, config.WEBAPP_URL);
+const attempts = codeAttempts();
+const bot = createBot(config.BOT_TOKEN, pool, { apiRoot: config.TELEGRAM_API_ROOT, attempts });
+let botUsername = "";
 try {
   const me = await bot.api.getMe();
+  botUsername = me.username;
   console.log(`Bot @${me.username} autenticado`);
   await bot.api.setMyCommands(DEFAULT_COMMANDS).catch((error) => console.warn(`No se pudo publicar el menú de comandos: ${describe(error)}`));
-  await publishBotProfile(bot.api).catch((error) => console.warn(`No se pudo publicar el perfil del bot: ${describe(error)}`));
+  await publishBotProfile(bot.api, config.WEBAPP_URL).catch((error) => console.warn(`No se pudo publicar el perfil del bot: ${describe(error)}`));
 } catch (error) {
   await pool.end().catch(() => undefined);
   fail(`Token de Telegram invalido o Telegram inaccesible: ${describe(error)}`);
 }
 
-const web = config.WEBAPP_URL ? createWebServer(pool, config.BOT_TOKEN, config.PORT) : undefined;
+const web = config.WEBAPP_URL ? createWebServer({ pool, api: bot.api, attempts, botUsername, botToken: config.BOT_TOKEN }, config.PORT) : undefined;
 if (web) console.log(`Mini App en ${config.WEBAPP_URL} (puerto ${web.port})`);
 
 let stopping = false;

@@ -179,7 +179,7 @@ describe("dispatch flow", () => {
     const admin = a.admin.telegramId;
     const h = botHarness(pool);
     await h.say(admin, "/dispatch");
-    expect(h.last(admin)).toContain(`Pedido #${a.orderId} - recibido`);
+    expect(h.last(admin)).toContain("2 pizzas - recibido");
     await h.tap(admin, "Pasar a preparación");
     expect(h.last(admin)).toContain("en preparación");
     await h.say(admin, "/dispatch");
@@ -193,7 +193,7 @@ describe("dispatch flow", () => {
     expect(h.last(admin)).toContain("Se le notificó");
     expect(await orderState(a.orderId)).toMatchObject({ state: "assigned", driver_id: a.driverId });
     expect(h.to(a.driver.telegramId)).toHaveLength(1);
-    expect(h.last(a.driver.telegramId)).toContain(`pedido #${a.orderId}`);
+    expect(h.last(a.driver.telegramId)).toContain("Se te asignó un pedido: 2 pizzas");
     expect(await rows("SELECT from_state, to_state FROM order_events WHERE order_id = $1 ORDER BY id", [a.orderId])).toEqual([
       { from_state: null, to_state: "received" },
       { from_state: "received", to_state: "in_preparation" },
@@ -215,7 +215,7 @@ describe("dispatch flow", () => {
     await h.tap(admin, "Cancelar");
     expect(h.last(admin)).toContain("No se hizo ningún cambio");
     await h.tap(admin, "Cancelar pedido");
-    expect(h.last(admin)).toContain("¿Cancelar el pedido");
+    expect(h.last(admin)).toContain("¿Cancelar este pedido");
     await h.tap(admin, "Conservar");
     expect(h.last(admin)).toContain("No se hizo ningún cambio");
     expect(await orderState(a.orderId)).toMatchObject({ state: "ready_for_pickup", driver_id: null });
@@ -267,15 +267,15 @@ describe("driver flow", () => {
     const driver = a.driver.telegramId;
     const h = botHarness(pool);
     await h.say(driver, "/deliveries");
-    expect(h.last(driver)).toContain(`Pedido #${a.orderId}`);
+    expect(h.last(driver)).toContain("2 pizzas - por recoger");
     await h.tap(driver, "Reportar novedad");
     await h.say(driver, "El cliente no contesta");
     expect(h.last(driver)).toContain("Novedad registrada");
     await h.press(driver, `driver:go:${a.orderId}`);
-    expect(h.last(driver)).toContain("en camino");
+    expect(h.last(driver)).toContain("En camino: 2 pizzas");
     expect((await orderState(a.orderId)).state).toBe("on_the_way");
     await h.press(driver, `driver:done:${a.orderId}`);
-    expect(h.last(driver)).toContain("entregado");
+    expect(h.last(driver)).toContain("Entregado: 2 pizzas");
     expect((await orderState(a.orderId)).state).toBe("delivered");
     expect(await rows("SELECT note FROM order_events WHERE order_id = $1 AND note IS NOT NULL", [a.orderId])).toEqual([{ note: "El cliente no contesta" }]);
   });
@@ -313,7 +313,7 @@ describe("customer flow", () => {
     const { a, order, code, telegramId } = await pendingOrder();
     const h = botHarness(pool);
     await h.say(telegramId, `/confirm ${code}`);
-    expect(h.last(telegramId)).toContain(`Pedido #${order.id}`);
+    expect(h.last(telegramId)).toContain(`Tu pedido\n${order.items}`);
     expect(await rows("SELECT telegram_id::int AS telegram_id FROM customers WHERE id = $1", [order.customer_id])).toEqual([{ telegram_id: telegramId }]);
     await h.tap(telegramId, "Confirmar pedido");
     expect(h.last(telegramId)).toContain("confirmado");
@@ -339,7 +339,7 @@ describe("customer flow", () => {
     expect(h.last(telegramId)).toContain("no tiene habilitada la consulta");
     await service.updateBusiness(pool, a.admin.staff, { customerStatusEnabled: true });
     await h.say(telegramId, `/status ${code}`);
-    expect(h.last(telegramId)).toContain(`Tu pedido #${order.id} está recibido`);
+    expect(h.last(telegramId)).toContain("Tu pedido está recibido");
   });
 
   test("a customer sending /start is not silently taken into business creation", async () => {

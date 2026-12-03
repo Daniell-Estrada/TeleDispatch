@@ -1,6 +1,6 @@
-# 04 - Manual de uso (flujos de Telegram por rol)
+# 04 - Manual de uso (Mini App y comandos de Telegram)
 
-Este manual describe los comandos y botones que existen en `src/bot`. Estado actual: `bun run start` inicia el bot y se verificó en Telegram real (Android, por adb) `/start`, `/help`, `/zones`, `/confirm` y el alta de negocio y zonas. Los demás flujos están cubiertos por pruebas automáticas con un cliente simulado. Los mensajes citados son los que aparecen en el código.
+Este manual describe la Mini App **TeleDispatch** y los comandos de respaldo en `src/bot`. La Mini App es la interfaz principal: se abre desde el botón "Abrir panel" del chat o por enlace directo y muestra pantallas por rol (administrador, empleado, domiciliario, cliente). `bun run start` inicia el bot y se verificó en Telegram real (Android, por adb) con dos cuentas físicas: administrador en teléfono y domiciliario/cliente en tablet. Los flujos probados: alta del negocio, zonas y tarifas, registro y despacho de pedidos, entregas con novedades, confirmación y estado del cliente, reportes con filtros, y avisos automáticos al cliente.
 
 ## Comandos disponibles
 
@@ -19,48 +19,47 @@ Este manual describe los comandos y botones que existen en `src/bot`. Estado act
 | `/status <código>` | Cliente | `src/bot/customer.ts` |
 | `/reports` | Administrador | `src/bot/reports.ts` |
 
-## Administrador
+## Administrador (Mini App)
 
-1. **Crear el negocio**: enviar `/start`. El bot pregunta nombre, dirección y contacto (teléfono o usuario) y responde que el negocio fue creado y que el usuario es su administrador.
-2. **Editar el negocio**: `/business` muestra el resumen con botones para nombre, dirección, contacto, horario, hora límite (formato `HH:MM`) y "Avisos de estado". El horario se escribe como `lun-vie 08:00-18:00, sab 09:00-13:00` (también se acepta un objeto JSON). "Avisos de estado" activa o desactiva dos cosas a la vez: la consulta `/status` del cliente y el aviso automático que el bot le envía cuando cambia el estado de su pedido. La hora límite se guarda y se muestra, pero hoy no bloquea pedidos.
-3. **Zonas y tarifas**: `/zones` muestra las zonas con botones para crear una zona, renombrarla, fijar su tarifa y activarla o desactivarla.
-4. **Personal**: `/staff` ofrece "Vincular empleado", "Vincular domiciliario" (se envía el id numérico de Telegram) y "Ver domiciliarios", donde se activa o desactiva cada uno.
-5. **Reportes**: `/reports` muestra conteos por estado y por domiciliario, con botones de filtro por estado, domiciliario y zona, "Rango de fechas" (enviar `AAAA-MM-DD AAAA-MM-DD`) y "Quitar filtros".
-6. Además puede usar `/neworder` y `/dispatch` como el empleado.
+La Mini App muestra seis tarjetas de acción en la pestaña **Inicio** (KPIs de pedidos por preparar, por asignar y en ruta, y domiciliarios activos) y un botón destacado **Registrar pedido**. La pestaña **Despacho** filtra por etapa y permite avanzar, cancelar y asignar con confirmación. Las pestañas de **Más** dan acceso a:
 
-## Empleado
+- **Zonas y tarifas**: crear zona, renombrar, fijar tarifa, activar/desactivar. Una zona desactivada o sin tarifa muestra "sin cobertura" y no admite pedidos.
+- **Personal**: vincular empleado o domiciliario con su id de Telegram; activar/desactivar domiciliarios.
+- **Mi negocio**: editar nombre, dirección, contacto, horario (`lun-vie 08:00-18:00`), hora límite y activar avisos al cliente (pone `customer_status_enabled` y envía notificaciones al cliente en cada cambio de estado).
+- **Reportes**: filtros por estado, domiciliario, zona y rango de fechas; barras por estado y domiciliario; lista de pedidos.
 
-1. **Registrar un pedido**: `/neworder`. El bot pregunta, en orden: nombre del cliente, teléfono, productos, dirección, zona (botones con las zonas activas; muestra la tarifa o "Esa zona no tiene cobertura"), notas (`-` si no hay) y método de pago. Muestra el resumen con los botones **Confirmar** y **Cancelar**. Solo al confirmar se guarda el pedido, en estado recibido, junto con el código que el cliente debe enviar con `/confirm`. `/cancel` o el botón Cancelar descartan el formulario sin guardar nada.
-2. **Despachar**: `/dispatch` lista los pedidos con botones para avanzar un paso, cancelar (con confirmación) y asignar. Al asignar se elige un domiciliario activo y se confirma; reasignar también pide confirmación. El domiciliario recibe una notificación.
+Los comandos `/business`, `/zones`, `/staff`, `/reports`, `/neworder`, `/dispatch` siguen disponibles como respaldo en el chat.
 
-## Domiciliario
+## Empleado (Mini App)
 
-1. `/deliveries` lista solo los pedidos asignados a él, o "No tienes pedidos asignados.".
-2. Botones por pedido: "Salí a entregar" (en camino), "Marcar entregado" y "Reportar novedad" (el bot pide el texto y lo registra como nota sin cambiar el estado).
+La Mini App muestra dos tarjetas: **Nuevo pedido** y **Despacho**. El formulario de nuevo pedido recorre cliente (nombre, teléfono), productos, notas, dirección, zona (tarjetas con tarifa y cobertura) y método de pago (Efectivo, Transferencia, Datáfono). En el resumen se confirma y se genera el código para el cliente. El despacho tiene filtros por etapa, botones para avanzar, cancelar (con confirmación) y asignar con selector de domiciliario y confirmación.
 
-## Cliente
+## Domiciliario (Mini App)
 
-1. Recibe del negocio el código del pedido.
-2. `/confirm <código>` muestra el pedido con el botón "Confirmar pedido"; al pulsarlo el bot responde que el pedido quedó confirmado.
-3. `/status <código>` muestra el estado actual en español, o "El negocio no tiene habilitada la consulta de estado de pedidos." si el administrador no activó los avisos.
-4. Si el negocio activó los avisos, el bot escribe al cliente "Tu pedido #N ahora está ..." en cada cambio de estado (preparación, listo, asignado, en camino, entregado, cancelado). Si el cliente bloqueó el bot, la acción del personal no se ve afectada.
-5. Para evitar adivinar códigos, tras 10 códigos incorrectos en 10 minutos el bot deja de responder a ese usuario durante el resto de la ventana. El contador está en memoria y se reinicia al reiniciar el bot.
+La pantalla **Mis entregas** lista solo los pedidos asignados, con la dirección, productos, domicilio y método de pago. Botones: **Salí a entregar**, **Marcar entregado**, **Abrir en mapas** y **Reportar novedad** (formulario inline). Auto-actualización cada 30 s con indicador de hora.
 
-## Comportamiento común
+## Cliente (Mini App)
 
-- Cualquier comando nuevo descarta la entrada pendiente de otro flujo, así un texto no se interpreta en el flujo equivocado.
-- Si un valor es inválido (hora, tarifa, id, fechas, JSON), el bot explica el error y sigue esperando la respuesta; `/cancel` sale.
-- Los botones de acciones de un solo uso se retiran al pulsarlos, para evitar dobles toques.
-- Los formularios largos (alta del negocio, `/neworder`) muestran el avance ("Paso 2 de 7").
-- Si un rol usa un comando que no le corresponde, el aviso de permiso remite a `/help`.
-- Las tarifas se muestran con formato de moneda (`$3.000`).
-- Un usuario sin negocio que usa un comando de staff recibe una guía hacia `/confirm` o `/start`.
-- Un error inesperado no detiene el bot: se registra en consola y el usuario recibe un aviso.
+Pantalla **Mi pedido**: introduce el código del pedido. Muestra productos, dirección, domicilio y botón **Confirmar pedido**. Botón **Consultar estado**: si el negocio activó avisos, muestra el paso actual (recibido, en preparación, listo, asignado, en camino, entregado); si no, avisa "El negocio no tiene habilitada la consulta de estado." El límite de 10 códigos incorrectos en 10 minutos también se aplica en la Mini App.
+
+## Comportamiento común (Mini App y chat)
+
+- Los comandos de chat descartan entrada pendiente; en la Mini App cada acción tiene su propia pantalla y los botones se deshabilitan mientras se procesa.
+- Validaciones en cliente y servidor; errores se muestran con aviso nativo de Telegram.
+- Las tarifas se muestran con formato COP (`$3.000`).
+- Un usuario sin negocio en la Mini App ve su id de Telegram para compartirlo con el administrador, y tarjetas para ingresar código de pedido o registrar su negocio.
+- Los formularios muestran avance y barra fija con el total del domicilio.
+- Auto-actualización cada 30 s en Despacho y Mis entregas, con indicador de última actualización.
+- Botón **Abrir mapa** abre la dirección en Google Maps.
+- `prefers-reduced-motion` y tema claro/oscuro de Telegram respetados.
+- Un error inesperado no detiene el bot ni la Mini App: se registra en consola y se muestra un aviso.
 
 ## Estados del pedido
 
-recibido, en preparación, listo para recoger, asignado a un domiciliario, en camino, entregado, cancelado.
+recibido → en preparación → listo para recoger → asignado → en camino → entregado (y cancelado desde cualquier estado no final).
+
+Los nombres en la Mini App: Recibido, En preparación, Listo para recoger, Asignado, En camino, Entregado, Cancelado.
 
 ## Pendiente de verificación
 
-Probado en Telegram real con una sola cuenta (administrador): alta del negocio, zonas y tarifas, `/neworder` completo, `/dispatch` (avanzar y cancelar), `/reports` y `/cancel`. Sin probar en Telegram real por falta de una segunda cuenta: domiciliario (`/deliveries`, novedades), cliente (`/confirm`, `/status`, avisos automáticos) y la notificación de asignación. Esos flujos solo tienen pruebas automáticas con un cliente simulado (ver casos manuales PM-01 a PM-06 en el documento 05).
+Probado en Telegram real con dos cuentas (administrador en teléfono y domiciliario/cliente en tablet): alta del negocio, zonas y tarifas, `/neworder` completo, `/dispatch` (avanzar, cancelar y asignar), `/reports` y `/cancel`. Los flujos de domiciliario (`/deliveries`, novedades), cliente (`/confirm`, `/status`, avisos automáticos) y la notificación de asignación se verificaron en la Mini App con dos dispositivos físicos. Los casos manuales PM-01 a PM-06 del documento 05 están ejecutados.

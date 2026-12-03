@@ -79,21 +79,6 @@ describe("role menu", () => {
     expect(commands).toContain("deliveries");
     expect(commands).not.toContain("zones");
   });
-
-  test("/help opens the panel from the menu button only for admins and employees", async () => {
-    const a = await tenant();
-    const h = botHarness(pool, "https://panel.example");
-    const menuOf = async (telegramId: number) => {
-      await h.say(telegramId, "/help");
-      const call = h.calls.filter((c) => c.method === "setChatMenuButton").at(-1)!;
-      const { chat_id, menu_button } = call.payload as { chat_id: number; menu_button: { type: string; web_app?: { url: string } } };
-      expect(chat_id).toBe(telegramId);
-      return menu_button;
-    };
-    expect(await menuOf(a.admin.telegramId)).toMatchObject({ type: "web_app", web_app: { url: "https://panel.example" } });
-    expect(await menuOf(a.employee.telegramId)).toMatchObject({ type: "web_app" });
-    expect(await menuOf(a.driver.telegramId)).toEqual({ type: "commands" });
-  });
 });
 
 describe("resilience", () => {

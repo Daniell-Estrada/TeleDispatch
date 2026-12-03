@@ -23,7 +23,7 @@ function startOfDay(text: string): Date {
   return date;
 }
 
-function parseRange(input: string): Pick<OrderReportFilter, "from" | "to"> {
+export function parseRange(input: string): Pick<OrderReportFilter, "from" | "to"> {
   const [first, second, ...rest] = input.trim().split(/\s+/);
   if (!first || !second || rest.length > 0) {
     throw new ValidationError("Envía dos fechas: AAAA-MM-DD AAAA-MM-DD");
@@ -73,7 +73,7 @@ export function registerReportsFlow(bot: Bot, pool: Pool): void {
       ...(report.orders.length ? [] : ["- ninguno"]),
       ...report.orders
         .slice(0, MAX_LISTED)
-        .map((order) => `#${order.id} - ${STATE_LABELS[order.state]} - ${order.address}`),
+        .map((order) => `${order.items} - ${STATE_LABELS[order.state]} - ${order.address}`),
     ];
     if (report.orders.length > MAX_LISTED) lines.push(`Se muestran ${MAX_LISTED} de ${report.orders.length}.`);
     const keyboard = new InlineKeyboard();
