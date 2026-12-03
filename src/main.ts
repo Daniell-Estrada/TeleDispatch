@@ -1,7 +1,9 @@
 import { createBot } from "./bot/index";
 import { DEFAULT_COMMANDS } from "./bot/business";
+import { publishBotProfile } from "./bot/profile";
 import { createPool } from "./db/index";
 import { configSchema } from "./shared/index";
+import { createWebServer } from "./web/server";
 
 function fail(message: string): never {
   console.error(message);
@@ -33,21 +35,26 @@ try {
   fail(`No se pudo conectar a la base de datos: ${describe(error)}`);
 }
 
-const bot = createBot(config.BOT_TOKEN, pool, config.TELEGRAM_API_ROOT);
+const bot = createBot(config.BOT_TOKEN, pool, config.TELEGRAM_API_ROOT, config.WEBAPP_URL);
 try {
   const me = await bot.api.getMe();
   console.log(`Bot @${me.username} autenticado`);
   await bot.api.setMyCommands(DEFAULT_COMMANDS).catch((error) => console.warn(`No se pudo publicar el menú de comandos: ${describe(error)}`));
+  await publishBotProfile(bot.api).catch((error) => console.warn(`No se pudo publicar el perfil del bot: ${describe(error)}`));
 } catch (error) {
   await pool.end().catch(() => undefined);
   fail(`Token de Telegram invalido o Telegram inaccesible: ${describe(error)}`);
 }
+
+const web = config.WEBAPP_URL ? createWebServer(pool, config.BOT_TOKEN, config.PORT) : undefined;
+if (web) console.log(`Mini App en ${config.WEBAPP_URL} (puerto ${web.port})`);
 
 let stopping = false;
 const shutdown = () => {
   if (stopping) return;
   stopping = true;
   console.log("Deteniendo el bot...");
+  void web?.stop();
   void bot.stop();
 };
 process.on("SIGINT", shutdown);

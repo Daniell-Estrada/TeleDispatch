@@ -103,11 +103,18 @@ const ROLE_MENUS: Record<string, { command: string; description: string }[]> = {
 };
 
 /** Shows the role's commands in this chat's menu; a failure only means the menu stays generic. */
-async function setRoleMenu(ctx: Context, role: string): Promise<void> {
+async function setRoleMenu(ctx: Context, role: string, webAppUrl?: string): Promise<void> {
   if (!ctx.chat) return;
   await ctx.api
     .setMyCommands([...(ROLE_MENUS[role] ?? []), ...DEFAULT_COMMANDS.filter((c) => c.command !== "confirm" && c.command !== "status")], {
       scope: { type: "chat", chat_id: ctx.chat.id },
+    })
+    .catch(() => undefined);
+  const opensPanel = webAppUrl && (role === "admin" || role === "employee");
+  await ctx.api
+    .setChatMenuButton({
+      chat_id: ctx.chat.id,
+      menu_button: opensPanel ? { type: "web_app", text: "Abrir panel", web_app: { url: webAppUrl } } : { type: "commands" },
     })
     .catch(() => undefined);
 }
@@ -121,10 +128,10 @@ const CUSTOMER_HELP = [
 export const NOT_REGISTERED_HELP =
   "Aún no estás registrado en ningún negocio. Si eres cliente, usa /confirm <código> con el código de tu pedido. Si quieres registrar tu negocio, usa /start.";
 
-async function helpText(pool: Pool, telegramId: number, ctx?: Context): Promise<string> {
+async function helpText(pool: Pool, telegramId: number, ctx?: Context, webAppUrl?: string): Promise<string> {
   try {
     const actor = await resolveStaffActor(pool, telegramId);
-    if (ctx) await setRoleMenu(ctx, actor.role);
+    if (ctx) await setRoleMenu(ctx, actor.role, webAppUrl);
     return ["Comandos disponibles:", ...(COMMANDS_BY_ROLE[actor.role] ?? []), "/cancel - cancelar lo que estés haciendo"].join("\n");
   } catch (error) {
     if (!(error instanceof NotAMemberError)) throw error;
@@ -159,21 +166,21 @@ function parseChange(field: EditField, value: string): BusinessChanges {
   }
 }
 
-export function registerBusinessFlow(bot: Bot, pool: Pool): void {
+export function registerBusinessFlow(bot: Bot, pool: Pool, webAppUrl?: string): void {
   const onboarding = new Map<number, { step: Step; answers: Partial<Record<Step, string>> }>();
   const editing = new Map<number, EditField>();
 
   trackInput(bot, "onboarding", (id) => onboarding.delete(id));
   trackInput(bot, "business", (id) => editing.delete(id));
 
-  bot.command("help", (ctx) => guarded(ctx, async () => void (await ctx.reply(await helpText(pool, ctx.from!.id, ctx)))));
+  bot.command("help", (ctx) => guarded(ctx, async () => void (await ctx.reply(await helpText(pool, ctx.from!.id, ctx, webAppUrl)))));
 
   bot.command("start", (ctx) =>
     guarded(ctx, async () => {
       const telegramId = ctx.from!.id;
       try {
         await resolveStaffActor(pool, telegramId);
-        await ctx.reply(`¡Bienvenido de nuevo!\n${await helpText(pool, telegramId, ctx)}`);
+        await ctx.reply(`¡Bienvenido de nuevo!\n${await helpText(pool, telegramId, ctx, webAppUrl)}`);
       } catch (error) {
         if (!(error instanceof NotAMemberError)) throw error;
         onboarding.set(telegramId, { step: "name", answers: {} });

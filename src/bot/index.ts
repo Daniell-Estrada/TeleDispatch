@@ -10,7 +10,7 @@ import { registerSession } from "./session";
 import { registerStaffFlow } from "./staff";
 import { registerZonesFlow } from "./zones";
 
-export function createBot(token: string, pool: Pool, apiRoot?: string): Bot {
+export function createBot(token: string, pool: Pool, apiRoot?: string, webAppUrl?: string): Bot {
   const bot = new Bot(token, apiRoot ? { client: { apiRoot } } : undefined);
   bot.catch(async (error) => {
     console.error("Error no controlado:", error.error);
@@ -22,7 +22,7 @@ export function createBot(token: string, pool: Pool, apiRoot?: string): Bot {
   });
   registerSession(bot);
   registerCustomerFlow(bot, pool);
-  registerBusinessFlow(bot, pool);
+  registerBusinessFlow(bot, pool, webAppUrl);
   registerZonesFlow(bot, pool);
   registerStaffFlow(bot, pool);
   registerOrdersFlow(bot, pool);

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Domiciliarios</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    body { margin: 0; padding: 24px; font-family: system-ui, sans-serif; background: var(--tg-theme-bg-color); color: var(--tg-theme-text-color); }
+    .hint { color: var(--tg-theme-hint-color); }
+  </style>
+</head>
+<body>
+  <h1>Domiciliarios</h1>
+  <p id="estado" class="hint">Cargando...</p>
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+    const estado = document.getElementById("estado");
+    fetch("/api/me", { method: "POST", headers: { Authorization: "tma " + tg.initData } })
+      .then(async (res) => {
+        const body = await res.json();
+        estado.textContent = res.ok ? "Hola " + body.name + ". Tu rol: " + body.role : body.error;
+      })
+      .catch(() => { estado.textContent = "No se pudo conectar con el servidor."; });
+  </script>
+</body>
+</html>
